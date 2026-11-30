@@ -102,7 +102,7 @@ const accountUI = (() => {
     gate.hidden = true;
     return true;
   }
-  function showGate(isSetup, needsToken = false) {
+  function showGate(isSetup, needsToken = false, oidcLogin = '') {
     setup = isSetup;
     gate.hidden = false;
     by('gate-title').textContent = setup ? '创建首个管理员' : '登录下载工作台';
@@ -111,6 +111,9 @@ const accountUI = (() => {
     by('gate-token').required = needsToken;
     if (!needsToken) by('gate-token').value = '';
     by('gate-form').hidden = false;
+    const oidcLink = by('gate-oidc');
+    oidcLink.hidden = setup || !oidcLogin;
+    if (oidcLogin) oidcLink.href = oidcLogin;
     by('gate-retry').hidden = true;
     by('gate-confirm-field').hidden = !setup;
     by('gate-confirm').required = setup;
@@ -124,7 +127,7 @@ const accountUI = (() => {
       const session = await api('/api/auth/session');
       deployment = session.deployment || 'desktop';
       if (session.user) return sync(session);
-      showGate(session.setupRequired, session.setupTokenRequired);
+      showGate(session.setupRequired, session.setupTokenRequired, session.oidcLogin);
     } catch (error) {
       by('gate-title').textContent = '暂时无法连接工作台';
       by('gate-help').textContent = error.message;
@@ -156,7 +159,7 @@ const accountUI = (() => {
       if (setup) {
         try {
           const session = await api('/api/auth/session');
-          if (!session.setupRequired) showGate(false);
+          if (!session.setupRequired) showGate(false, false, session.oidcLogin);
         } catch { /* Keep the original error for the current attempt. */ }
       }
       problem.textContent = error.message;

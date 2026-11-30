@@ -18,6 +18,7 @@ type deployment struct {
 	web        bool
 	secure     bool
 	setupToken string
+	oidcURL    string
 }
 
 func (d deployment) name() string {
@@ -31,6 +32,7 @@ type httpSite struct {
 	deployment
 	origin       *url.URL
 	localAliases bool
+	personal     *personalLogin
 }
 
 func webSite(listen string, actual net.Addr, publicURL string) (httpSite, error) {

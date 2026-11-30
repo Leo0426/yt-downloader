@@ -67,6 +67,11 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		origin, allowed := site.requestOrigin(r.Host)
+		mode := site.deployment
+		tlsSSO := site.personal != nil && r.TLS != nil && "https://"+strings.ToLower(r.Host) == site.personal.origin
+		if tlsSSO {
+			origin, allowed, mode.secure = site.personal.origin, true, true
+		}
 		if !allowed {
 			http.Error(w, "请求地址与服务配置不匹配", http.StatusForbidden)
 			return
@@ -94,6 +99,18 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 		}
 		if path.Clean(r.URL.Path) != r.URL.Path {
 			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path == oidcStart || r.URL.Path == oidcCallback {
+			if !tlsSSO || r.Method != http.MethodGet {
+				http.NotFound(w, r)
+				return
+			}
+			if r.URL.Path == oidcStart {
+				site.personal.start(w, r)
+			} else {
+				site.personal.complete(w, r, a.identity)
+			}
 			return
 		}
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
@@ -133,7 +150,7 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 			r.Body = http.MaxBytesReader(w, r.Body, 1024*1024)
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/auth/") || r.URL.Path == "/api/access" || strings.HasPrefix(r.URL.Path, "/api/access/") {
-			a.identity.serve(w, r, site.deployment)
+			a.identity.serve(w, r, mode)
 			return
 		}
 		var input struct {

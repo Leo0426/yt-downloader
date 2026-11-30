@@ -117,11 +117,24 @@ func run() error {
 	defer l.Close()
 
 	var site httpSite
+	var tlsListener net.Listener
 	var launchToken, exports string
 	if *web {
 		site, err = webSite(*listen, l.Addr(), *publicURL)
 		if err != nil {
 			return err
+		}
+		site.personal, err = loadPersonalLogin(os.Getenv("YTDL_OIDC_CONFIG"))
+		if err != nil {
+			return err
+		}
+		if site.personal != nil {
+			tlsListener, err = openOIDCListener()
+			if err != nil {
+				return err
+			}
+			defer tlsListener.Close()
+			site.oidcURL = site.personal.origin + oidcStart
 		}
 		exports = *downloadRoot
 		if exports == "" {
@@ -160,8 +173,11 @@ func run() error {
 	}
 
 	server := &http.Server{Handler: siteRoutes(app, site, launchToken, http.FS(content), stop), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
-	done := make(chan error, 1)
+	done := make(chan error, 2)
 	go func() { done <- server.Serve(l) }()
+	if tlsListener != nil {
+		go func() { done <- server.Serve(tlsListener) }()
+	}
 	if *web {
 		fmt.Printf("YT Downloader Web · %s\n", launch)
 	} else if err = showURL(launch, *noBrowser); err != nil {

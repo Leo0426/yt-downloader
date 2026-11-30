@@ -39,7 +39,8 @@ func identityError(w http.ResponseWriter, status int, message string) {
 
 func (s *identityStore) sessionReply(w http.ResponseWriter, p *identityPrincipal, mode deployment) {
 	empty := len(s.data.Users) == 0
-	identityReply(w, 200, map[string]any{"setupRequired": empty, "setupTokenRequired": mode.web && empty, "deployment": mode.name(), "user": p})
+	identityReply(w, 200, map[string]any{"setupRequired": empty, "setupTokenRequired": mode.web && empty,
+		"deployment": mode.name(), "user": p, "oidcLogin": mode.oidcURL})
 }
 
 func (s *identityStore) serve(w http.ResponseWriter, r *http.Request, mode deployment) {

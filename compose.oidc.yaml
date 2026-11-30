@@ -1,0 +1,11 @@
+services:
+  downloader:
+    ports:
+      - "${YTDL_OIDC_BIND_IP:?Set the private LAN address}:${YTDL_OIDC_PORT:-18443}:8443"
+    environment:
+      YTDL_OIDC_CONFIG: /run/ytd-oidc/config.json
+      YTDL_OIDC_LISTEN: 0.0.0.0:8443
+      YTDL_OIDC_CERT_FILE: /run/ytd-oidc/tls.crt
+      YTDL_OIDC_KEY_FILE: /run/ytd-oidc/tls.key
+    volumes:
+      - "${YTDL_OIDC_DIR:?Set the private OIDC configuration directory}:/run/ytd-oidc:ro"
