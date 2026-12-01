@@ -69,6 +69,7 @@ type identityPrincipal struct {
 	Roles       []string `json:"roles"`
 	RoleNames   []string `json:"roleNames"`
 	Permissions []string `json:"permissions"`
+	Managed     bool     `json:"managed,omitempty"`
 }
 
 func (p identityPrincipal) Can(key string) bool { return slices.Contains(p.Permissions, key) }
@@ -123,6 +124,7 @@ type identityData struct {
 type loginSession struct {
 	userID  string
 	expires time.Time
+	central *centralLease
 }
 type authFailures struct {
 	count   int
@@ -136,12 +138,17 @@ type identityStore struct {
 	builtins map[string]identityRole
 	sessions map[[sha256.Size]byte]loginSession
 	failures map[string]authFailures
+	personal *personalLogin
+	managed  map[string]bool
 }
 
 func newIdentityStore(root string) (*identityStore, error) {
 	s := &identityStore{path: filepath.Join(root, "accounts.json"),
 		data: identityData{1, map[string]identityUser{}, map[string]identityRole{}}, builtins: builtinRoles(),
-		sessions: make(map[[sha256.Size]byte]loginSession), failures: make(map[string]authFailures)}
+		sessions: make(map[[sha256.Size]byte]loginSession), failures: make(map[string]authFailures), managed: make(map[string]bool)}
+	if err := s.readManaged(); err != nil {
+		return nil, err
+	}
 	b, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -280,9 +287,28 @@ func (s *identityStore) principalLocked(r *http.Request) (identityPrincipal, boo
 		delete(s.sessions, key)
 		return identityPrincipal{}, false
 	}
-	return s.userPrincipal(u), true
+	bindings, err := s.loadBindings()
+	if err != nil {
+		return identityPrincipal{}, false
+	}
+	if sess.central == nil {
+		if s.managed[u.ID] {
+			delete(s.sessions, key)
+			return identityPrincipal{}, false
+		}
+		return s.userPrincipal(u), true
+	}
+	lease := sess.central.snapshot()
+	if bindings[sess.central.subject] != u.ID || !lease.fresh(time.Now()) {
+		return identityPrincipal{}, false
+	}
+	u.Roles = lease.roles
+	p := s.userPrincipal(u)
+	p.Managed = true
+	return p, true
 }
 func (s *identityStore) principal(r *http.Request) (identityPrincipal, bool) {
+	s.refreshSession(r)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.principalLocked(r)
@@ -298,7 +324,7 @@ func (s *identityStore) logout(w http.ResponseWriter, r *http.Request, secure bo
 	http.SetCookie(w, &http.Cookie{Name: name, Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
 }
 
-func (s *identityStore) issue(w http.ResponseWriter, r *http.Request, id string, secure bool) {
+func (s *identityStore) issue(w http.ResponseWriter, r *http.Request, id string, secure bool, central *centralLease) {
 	now := time.Now()
 	if old, err := r.Cookie(accountCookieName(r)); err == nil {
 		delete(s.sessions, sha256.Sum256([]byte(old.Value)))
@@ -310,7 +336,7 @@ func (s *identityStore) issue(w http.ResponseWriter, r *http.Request, id string,
 	}
 	raw := rand.Text()
 	expires := now.Add(sessionLifetime)
-	s.sessions[sha256.Sum256([]byte(raw))] = loginSession{id, expires}
+	s.sessions[sha256.Sum256([]byte(raw))] = loginSession{id, expires, central}
 	http.SetCookie(w, &http.Cookie{Name: accountCookieName(r), Value: raw, Path: "/", Expires: expires, MaxAge: int(sessionLifetime.Seconds()), HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
 }
 

@@ -215,6 +215,11 @@ const accountUI = (() => {
     for (const key of current.permissions) perms.append(node('li', '', permissionNames[key] || key));
     details.append(perms);
     info.append(details);
+    if (current.managed) {
+      info.append(node('p', 'account-item-meta', '密码与角色由统一认证中心管理。'));
+      panel.replaceChildren(info);
+      return;
+    }
     const form = node('form', 'account-form');
     form.append(node('h3', '', '修改密码'),
       field('当前密码', 'account-current-password', 'password'),
@@ -289,12 +294,13 @@ const accountUI = (() => {
     const disabled = node('label', 'account-check');
     const toggle = node('input'); toggle.type = 'checkbox'; toggle.checked = !!item?.disabled;
     disabled.append(toggle, document.createTextNode('禁用此账户'));
-    form.append(node('h3', '', item ? '编辑用户' : '创建用户'), name, pass, roles, disabled, submitRow(item ? '保存用户' : '创建用户', list));
+    form.append(node('h3', '', item ? '编辑用户' : '创建用户'), name, ...(item?.managed ? [] : [pass, roles]), disabled, submitRow(item ? '保存用户' : '创建用户', list));
     if (item) confirmDelete(form, '用户', item);
     form.addEventListener('submit', event => {
       event.preventDefault();
       perform(async () => {
-        const data = {username: name.lastChild.value.trim(), roles: selected(roles), disabled: toggle.checked};
+        const data = {username: name.lastChild.value.trim(), disabled: toggle.checked};
+        if (!item?.managed) data.roles = selected(roles);
         if (item) data.id = item.id;
         if (pass.lastChild.value) data.password = pass.lastChild.value;
         await api('/api/access/users/save', data);
@@ -363,7 +369,7 @@ const accountUI = (() => {
       if (users && item.disabled) info.append(node('span', 'account-status', '已禁用'));
       if (users && current.id === item.id) info.append(node('span', 'account-status', '本人'));
       if (!users && item.builtin) info.append(node('span', 'account-status', '内置'));
-      info.append(node('p', 'account-item-meta', users ? ((item.roles || []).map(id => roleNames.get(id)).filter(Boolean).join('、') || '尚未分配角色') : (item.permissions || []).length + ' 项权限'));
+      info.append(node('p', 'account-item-meta', users ? item.managed ? '统一认证中心管理' : ((item.roles || []).map(id => roleNames.get(id)).filter(Boolean).join('、') || '尚未分配角色') : (item.permissions || []).length + ' 项权限'));
       row.append(info);
       if (!users || item.manageable) {
         const canEdit = item.manageable && !item.builtin;

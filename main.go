@@ -163,6 +163,9 @@ func run() error {
 	}
 	launch := site.origin.String()
 	if *web {
+		if err := app.identity.configureCentral(site.personal); err != nil {
+			return err
+		}
 		site.prepareSetup(app.identity)
 	} else {
 		launch += "/start?token=" + launchToken

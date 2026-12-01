@@ -153,12 +153,28 @@ func (s *personalLogin) complete(w http.ResponseWriter, r *http.Request, store *
 		return
 	}
 	setOIDCFlowCookie(w, "", -1)
+	started := time.Now()
 	ctx := oidc.ClientContext(r.Context(), s.http)
 	tokens, err := s.client.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(flow.verifier))
 	if err != nil {
 		http.Error(w, "认证中心暂时无法完成登录", http.StatusUnauthorized)
 		return
 	}
+	subject, roles, expires, err := s.centralClaims(ctx, tokens, flow.nonce)
+	if err != nil {
+		http.Error(w, "登录身份无效或未授予工作台权限", http.StatusForbidden)
+		return
+	}
+	lease := &centralLease{subject: subject, roles: roles, refreshToken: tokens.RefreshToken,
+		validUntil: expires, checkedAt: started}
+	if !store.issueOIDC(w, r, lease) {
+		http.Error(w, "此统一账号尚未绑定应用账号", http.StatusForbidden)
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *personalLogin) centralClaims(ctx context.Context, tokens *oauth2.Token, nonce string) (string, []string, time.Time, error) {
 	raw, _ := tokens.Extra("id_token").(string)
 	id, err := s.verifier.Verify(ctx, raw)
 	var claims struct {
@@ -168,53 +184,44 @@ func (s *personalLogin) complete(w http.ResponseWriter, r *http.Request, store *
 		Access        map[string]struct{ Roles []string } `json:"resource_access"`
 	}
 	clientID := s.client.ClientID
-	if err != nil || id.Claims(&claims) != nil || id.Subject == "" || id.Nonce != flow.nonce ||
+	if err != nil || id.Claims(&claims) != nil || id.Subject == "" || (nonce != "" && id.Nonce != nonce) ||
 		!slices.Equal(id.Audience, []string{clientID}) || claims.Party != clientID || claims.Type != "ID" {
-		http.Error(w, "登录身份无效", http.StatusUnauthorized)
-		return
+		return "", nil, time.Time{}, errors.New("invalid OIDC identity")
 	}
-	if !claims.EmailVerified || !slices.Contains(claims.Access[clientID].Roles, "login") {
-		http.Error(w, "此统一账号尚未获准登录下载工作台", http.StatusForbidden)
-		return
+	roles := centralBusinessRoles(claims.Access[clientID].Roles)
+	if !claims.EmailVerified || len(roles) == 0 || tokens.RefreshToken == "" {
+		return "", nil, time.Time{}, errors.New("OIDC permissions missing")
 	}
-	target, err := s.boundAccount(id.Subject)
-	if err != nil {
-		http.Error(w, "暂时无法读取账户绑定", http.StatusServiceUnavailable)
-		return
-	}
-	if target == "" || !store.issueOIDC(w, r, target) {
-		http.Error(w, "此统一账号尚未绑定应用账号", http.StatusForbidden)
-		return
-	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	return id.Subject, roles, id.Expiry, nil
 }
 
-func (s *personalLogin) boundAccount(subject string) (string, error) {
+func centralBusinessRoles(roles []string) []string {
+	if !slices.Contains(roles, "login") {
+		return nil
+	}
+	for _, role := range []string{"admin", "operator", "viewer"} {
+		if slices.Contains(roles, role) {
+			return []string{role}
+		}
+	}
+	return nil
+}
+
+func (s *personalLogin) bindings() (map[string]string, error) {
 	raw, err := os.ReadFile(s.bindingFile)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var bindings map[string]string
 	if json.Unmarshal(raw, &bindings) != nil || bindings == nil {
-		return "", errors.New("OIDC 账户绑定无效")
+		return nil, errors.New("OIDC 账户绑定无效")
 	}
 	targets := make(map[string]bool)
 	for source, target := range bindings {
 		if strings.TrimSpace(source) == "" || target == "" || targets[target] {
-			return "", errors.New("OIDC 账户绑定无效")
+			return nil, errors.New("OIDC 账户绑定无效")
 		}
 		targets[target] = true
 	}
-	return bindings[subject], nil
-}
-
-func (s *identityStore) issueOIDC(w http.ResponseWriter, r *http.Request, id string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	user, ok := s.data.Users[id]
-	if !ok || user.Disabled {
-		return false
-	}
-	s.issue(w, r, id, true)
-	return true
+	return bindings, nil
 }

@@ -57,6 +57,7 @@ func (s *identityStore) serve(w http.ResponseWriter, r *http.Request, mode deplo
 		identityError(w, 405, "不支持的请求")
 		return
 	}
+	s.refreshSession(r)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, signedIn := s.principalLocked(r)
@@ -101,7 +102,7 @@ func (s *identityStore) serve(w http.ResponseWriter, r *http.Request, mode deplo
 			identityError(w, 400, err.Error())
 			return
 		}
-		s.issue(w, r, u.ID, mode.secure)
+		s.issue(w, r, u.ID, mode.secure, nil)
 		p = s.userPrincipal(u)
 		s.sessionReply(w, &p, mode)
 		return
@@ -114,10 +115,18 @@ func (s *identityStore) serve(w http.ResponseWriter, r *http.Request, mode deplo
 				break
 			}
 		}
+		if _, err := s.loadBindings(); err != nil {
+			identityError(w, 503, "账户绑定暂时不可用")
+			return
+		}
+		if s.managed[u.ID] {
+			identityError(w, 401, "请使用统一登录")
+			return
+		}
 		if !s.verifyCredential(w, u, in.Password) {
 			return
 		}
-		s.issue(w, r, u.ID, mode.secure)
+		s.issue(w, r, u.ID, mode.secure, nil)
 		p = s.userPrincipal(u)
 		s.sessionReply(w, &p, mode)
 		return
@@ -132,6 +141,10 @@ func (s *identityStore) serve(w http.ResponseWriter, r *http.Request, mode deplo
 	}
 	switch r.Method + " " + r.URL.Path {
 	case "POST /api/auth/password":
+		if p.Managed {
+			identityError(w, 403, "请在统一认证中心管理密码")
+			return
+		}
 		u := s.data.Users[p.ID]
 		if !s.verifyCredential(w, u, in.CurrentPassword) {
 			return
@@ -150,7 +163,7 @@ func (s *identityStore) serve(w http.ResponseWriter, r *http.Request, mode deplo
 			return
 		}
 		s.revokeUser(u.ID)
-		s.issue(w, r, u.ID, mode.secure)
+		s.issue(w, r, u.ID, mode.secure, nil)
 		s.sessionReply(w, &p, mode)
 	case "GET /api/access":
 		if !p.Can("users.manage") && !p.Can("roles.manage") {
@@ -233,6 +246,7 @@ func (s *identityStore) accessView(w http.ResponseWriter, p identityPrincipal) {
 	type listedUser struct {
 		publicUser
 		Manageable bool `json:"manageable"`
+		Managed    bool `json:"managed,omitempty"`
 	}
 	type listedRole struct {
 		identityRole
@@ -242,7 +256,12 @@ func (s *identityStore) accessView(w http.ResponseWriter, p identityPrincipal) {
 	users := []listedUser{}
 	if p.Can("users.manage") {
 		for _, u := range s.data.Users {
-			users = append(users, listedUser{u.publicUser, s.mayAssign(p, u.Roles)})
+			display := u.publicUser
+			managed := s.managed[u.ID]
+			if managed {
+				display.Roles = nil
+			}
+			users = append(users, listedUser{display, s.mayAssign(p, u.Roles), managed})
 		}
 		sort.Slice(users, func(i, j int) bool { return users[i].Username < users[j].Username })
 	}
@@ -278,6 +297,10 @@ func (s *identityStore) mutateUser(w http.ResponseWriter, p identityPrincipal, i
 	}
 	if found && !s.mayAssign(p, u.Roles) {
 		identityError(w, 403, "权限不足以管理此用户")
+		return
+	}
+	if found && s.managed[u.ID] && (in.Roles != nil || in.Password != "") {
+		identityError(w, 403, "密码与角色由统一认证中心管理")
 		return
 	}
 	if remove {
