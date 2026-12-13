@@ -260,12 +260,30 @@
     </div>
   </main>
   <section id="account-gate" aria-labelledby="gate-title" role="main">
-    <div class="gate-art" aria-hidden="true"></div>
+    <div class="gate-art">
+      <div class="gate-scene">
+        <div class="gate-brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"></use></svg></span>YT Downloader</div>
+        <p class="gate-headline">把喜欢的影音，下载到本地。</p>
+        <p class="gate-caption">粘贴链接，选择画质，在队列中跟踪下载进度。</p>
+        <div class="gate-preview" aria-hidden="true">
+          <div class="gate-frame">
+            <span>4K UHD</span><span>00:03:26</span>
+          </div>
+          <div class="gate-transfer">
+            <svg class="icon"><use href="/icons.svg#film"></use></svg>
+            <strong>日落海岬.mp4</strong>
+            <span>示例下载</span>
+            <b>68%</b>
+          </div>
+          <div class="gate-track"></div>
+        </div>
+      </div>
+    </div>
     <div class="gate-card">
-      <div class="gate-brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"></use></svg></span>YT Downloader</div>
       <h1 id="gate-title">正在连接工作台</h1>
       <p id="gate-help" class="account-help">正在读取账户信息…</p>
-      <a id="gate-oidc" class="primary" hidden>使用统一账号登录</a>
+      <a id="gate-oidc" class="primary" hidden>使用统一账号登录<svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></a>
+      <div class="gate-divider">或使用本地账户</div>
       <form id="gate-form" hidden>
         <label class="account-field">用户名<input id="gate-username" name="username" autocomplete="username" maxlength="64" required></label>
         <label class="account-field">密码<input id="gate-password" name="password" type="password" autocomplete="current-password" required></label>

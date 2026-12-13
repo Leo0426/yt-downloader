@@ -1,12 +1,92 @@
 body:has(#account-gate:not([hidden])) > :not(#account-gate):not(script) { display: none !important; }
-#account-gate { min-height: 100dvh; display: grid; grid-template-columns: 1fr 1fr; align-items: center; background: var(--base); }
-.gate-art { align-self: stretch; background: var(--hero) url('/queue-deck.webp') center / min(100%, 655px) auto no-repeat; }
-.gate-card { justify-self: center; width: min(calc(100% - 48px), 420px); margin-block: 24px; padding: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: 17px; box-shadow: var(--shadow); }
-.gate-brand { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 680; margin-bottom: 28px; }
-#gate-title { font-size: 24px; line-height: 1.4; }
-.account-help { color: var(--muted); font-size: 13px; line-height: 1.6; }
-#gate-help { margin: 5px 0 18px; }
+#account-gate { min-height: 100dvh; display: grid; grid-template-columns: 56% 44%; align-items: center; background: var(--surface); }
+.gate-art {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  padding: 48px 10%;
+  color: var(--rail-ink);
+  background: radial-gradient(ellipse at 80% 65%, #49302a, transparent 62%), var(--hero);
+}
+.gate-scene { width: min(100%, 760px); }
+.gate-brand { display: flex; align-items: center; gap: 11px; font-size: 20px; font-weight: 680; letter-spacing: -.035em; }
+.gate-headline { margin-top: clamp(36px, 7vh, 80px); font-size: clamp(24px, 2.95vw, 50px); font-weight: 680; letter-spacing: -.04em; }
+.gate-caption { margin: 10px 0 32px; color: var(--hero-muted); font-size: 15px; }
+.gate-preview { overflow: hidden; background: #131416; border: 1px solid #ffffff26; border-radius: 18px; box-shadow: 0 24px 56px #0004; }
+.gate-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  padding: 5% 6%;
+  background: linear-gradient(transparent 60%, #0009), url('/cape.webp') center / cover;
+  font: 600 12px var(--mono);
+  letter-spacing: .06em;
+}
+.gate-frame::before, .gate-frame::after {
+  content: "";
+  position: absolute;
+  inset: 5% 3% auto;
+  height: 16px;
+  border-inline: 2px solid;
+  background: linear-gradient(currentColor 0 0) left top / 16px 2px no-repeat,
+              linear-gradient(currentColor 0 0) right top / 16px 2px no-repeat;
+  opacity: .8;
+}
+.gate-frame::after { inset-block: auto 5%; transform: scaleY(-1); }
+.gate-transfer { display: flex; align-items: center; gap: 10px; padding: 20px 4% 12px; }
+.gate-transfer span { margin-left: auto; color: var(--rail-muted); font-size: 12px; }
+.gate-transfer b { font: 600 15px var(--mono); color: var(--rail-accent); }
+.gate-track { margin: 0 4% 4%; height: 5px; border-radius: 4px; background: linear-gradient(90deg, #e96f45, #ffb08b 68%, #ffffff24 68%); }
+
+.gate-card { justify-self: center; width: min(calc(100% - 72px), 368px); margin-block: 32px; }
+#gate-title { font-size: 30px; line-height: 1.4; }
+#gate-help { margin: 8px 0 28px; font-size: 14px; overflow-wrap: anywhere; }
+.gate-card .primary, #gate-retry, #gate-form input { width: 100%; min-height: 46px; font-size: 15px; }
+#gate-submit { margin-top: 6px; }
+.gate-divider { display: none; align-items: center; gap: 14px; margin: 24px 0; color: var(--muted); font-size: 12px; }
+.gate-divider::before, .gate-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+#gate-oidc:not([hidden]) + .gate-divider { display: flex; }
+#gate-oidc:not([hidden]) ~ form #gate-submit { background: var(--surface); border-color: var(--line); color: var(--ink); }
+#gate-oidc:not([hidden]) ~ form #gate-submit:enabled:hover { background: var(--surface-subtle); }
+
 #gate-form, .account-form { display: grid; gap: 15px; }
+@media (max-width: 800px) {
+  #account-gate { grid-template-columns: 1fr; grid-template-rows: auto 1fr; align-items: start; }
+  .gate-art { padding: 20px 24px 24px; }
+  .gate-scene, .gate-card { width: min(100%, 400px); }
+  .gate-brand { font-size: 17px; margin-bottom: 16px; }
+  .gate-brand .brand-mark { width: 30px; height: 30px; }
+  .gate-headline, .gate-caption { display: none; }
+  .gate-preview { border-radius: 12px; box-shadow: none; }
+  .gate-frame { aspect-ratio: 2.5; font-size: 10px; padding: 4% 7%; }
+  .gate-transfer { padding-block: 10px 8px; font-size: 13px; }
+  .gate-track { height: 4px; }
+  .gate-card { width: min(calc(100% - 48px), 400px); margin-block: 24px; }
+  #gate-title { font-size: 24px; }
+  #gate-help { margin: 4px 0 18px; }
+  .gate-divider { margin: 14px 0; }
+  #gate-form input { font-size: 16px; }
+}
+@media (max-width: 800px) and (max-height: 740px) {
+  .gate-art { padding-block: 12px; }
+  .gate-brand { margin-bottom: 10px; }
+  .gate-frame { aspect-ratio: auto; height: max(88px, 16svh); }
+  .gate-card { margin-block: 16px; }
+  #gate-form { gap: 10px; }
+}
+@media (max-width: 800px) and (max-height: 630px) {
+  .gate-art { padding-block: 8px; }
+  .gate-transfer { padding-block: 5px; }
+  .gate-track { margin-bottom: 7px; }
+  .gate-divider { margin: 8px 0; }
+  .gate-card { margin-block: 10px; }
+  #gate-help { margin-bottom: 10px; }
+  #gate-submit { margin-top: 0; }
+}
+
+.account-help { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .account-field { display: grid; align-content: start; gap: 6px; font-size: 13px; font-weight: 570; }
 .account-field input:not([type=checkbox]) { font-weight: 400; min-height: 38px; width: 100%; min-width: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-subtle); color: var(--ink); padding: 6px 10px; }
 .account-field input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -49,15 +129,10 @@ body:has(#account-gate:not([hidden])) > :not(#account-gate):not(script) { displa
 #account-feedback { margin: 0 20px 16px; color: var(--ok); background: var(--ok-soft); }
 #nav-account-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 960px) { #nav-account { max-width: 120px; } }
-@media (max-width: 720px) {
-  #account-gate { grid-template-columns: 1fr; }
-  .gate-art { display: none; }
-}
 @media (max-width: 580px) { #nav-account { max-width: 75px; } }
 @media (max-width: 460px) {
   #account-content { padding: 14px; }
   .account-head, .account-tabs { padding-inline: 14px; }
   .account-option-grid { grid-template-columns: 1fr; }
   #account-feedback { margin-inline: 14px; }
-  .gate-card { padding: 22px; }
 }

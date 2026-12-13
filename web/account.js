@@ -106,7 +106,7 @@ const accountUI = (() => {
     setup = isSetup;
     gate.hidden = false;
     by('gate-title').textContent = setup ? '创建首个管理员' : '登录下载工作台';
-    by('gate-help').textContent = setup ? '创建管理员后，可以为其他用户开通账户并分配角色。' : '使用管理员分配给你的工作台账户登录。';
+    by('gate-help').textContent = setup ? '创建管理员后，可以为其他用户开通账户并分配角色。' : '登录后可添加下载任务、管理文件。';
     by('gate-token-field').hidden = !needsToken;
     by('gate-token').required = needsToken;
     if (!needsToken) by('gate-token').value = '';
@@ -120,7 +120,7 @@ const accountUI = (() => {
     by('gate-password').autocomplete = setup ? 'new-password' : 'current-password';
     by('gate-password').placeholder = setup ? '至少 10 个字符' : '';
     by('gate-submit').textContent = setup ? '创建管理员并登录' : '登录';
-    by('gate-username').focus();
+    (oidcLink.hidden ? by('gate-username') : oidcLink).focus({preventScroll: true});
   }
   async function start() {
     try {
