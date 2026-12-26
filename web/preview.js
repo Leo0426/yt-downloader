@@ -50,7 +50,12 @@ function separateSubtitles() {
   return !isAudioFormat(batchFormat()) && batchFormat() !== 'srt' && byId('batch-separate').checked;
 }
 
+function splittingChapters() {
+  return byId('preview-dialog').open && !byId('split-control').hidden && byId('split-chapters').checked;
+}
+
 function outputCount(count) {
+  if (splittingChapters()) return count;
   const languages = batchExtras().subtitleLanguages.split(',').filter(Boolean).length;
   if (batchFormat() === 'srt') return count * Math.max(1, languages);
   return count * (separateSubtitles() ? languages + 1 : 1);
@@ -88,7 +93,12 @@ function syncBatchOptions() {
   byId('subtitle-caption').textContent = srt ? '字幕语言' : '嵌入字幕';
   byId('subtitle-help').textContent = srt ? '填写 1 到 3 种语言，逗号分隔。每种语言生成一个 SRT 文件，仅下载字幕。'
     : '留空不嵌入。最多 3 种语言，用逗号分隔。缺少所选语言时对应任务会失败。';
-  const clip = readClip();
+  const split = splittingChapters();
+  byId('clip-controls').hidden = byId('clip-help').hidden = split;
+  byId('split-help').hidden = !split;
+  byId('preview-chapter').disabled = split;
+  byId('separate-caption').textContent = split ? 'ZIP 内附每章 SRT' : '同时另存 SRT';
+  const clip = split ? {} : readClip();
   const cutting = !!(clip.startMs || clip.endMs);
   byId('clip-reset').disabled = !byId('clip-start').value && !byId('clip-end').value;
   byId('clip-length').textContent = clip.error || (clip.endMs ? '时长 ' + clockTime(clip.endMs - clip.startMs) : '');
@@ -96,7 +106,8 @@ function syncBatchOptions() {
   const extra = batchExtras();
   const options = [extra.audioLanguage && '音轨 ' + extra.audioLanguage, audio ? (extra.audioBitrate ? extra.audioBitrate + ' kbps' : '自动码率')
     : extra.subtitleLanguages ? '字幕 ' + extra.subtitleLanguages : srt ? '待选语言' : '不嵌入字幕',
-    separateSubtitles() && '另存 SRT',
+    split && '按章拆分为 ZIP',
+    separateSubtitles() && (split ? '附每章 SRT' : '另存 SRT'),
     clip.error ? '时间待修正' : cutting && '截取 ' + clipLabel(clip),
     extra.subtitleLanguages && extra.autoSubtitles && '允许自动字幕', extra.metadata && '媒体信息'];
   byId('batch-summary').textContent = options.filter(Boolean).join(' · ');
@@ -146,6 +157,12 @@ function initPreview() {
   let rows = [];
   const chapter = byId('preview-chapter');
   let chapters = [];
+  const split = byId('split-chapters');
+  split.addEventListener('change', () => {
+    display('preview-error', '');
+    syncBatchOptions();
+    syncChecks();
+  });
   chapter.addEventListener('change', () => {
     display('preview-error', '');
     const choice = chapters[chapter.value];
@@ -331,6 +348,9 @@ function initPreview() {
       byId('preview-number-label').hidden = !data.collection;
       byId('preview-options').append(options);
       chapters = data.chapters || [];
+      split.checked = false;
+      byId('split-control').hidden = !data.canSplit || batchFormat() === 'srt';
+      byId('split-label').textContent = '按章拆分为 ZIP（共 ' + chapters.length + ' 章）';
       byId('chapter-label').hidden = !chapters.length;
       chapter.replaceChildren(new Option('选择一个章节…', ''), ...chapters.map((ch, i) =>
         new Option((i + 1) + ' · ' + (ch.title || '未命名') + '  ' + clipLabel(ch), i)));
@@ -394,9 +414,7 @@ function initPreview() {
     if (marking || !selected.length) return;
     submit.disabled = true;
     const numbered = !byId('preview-number-label').hidden && byId('preview-number').checked;
-    byId('preview-results').inert = true;
-    const saved = await submitBatch({items: selected, numbered, collectionId}, 0, more, fromSaved);
-    byId('preview-results').inert = false;
+    const saved = await submitBatch({items: selected, numbered, collectionId, splitChapters: splittingChapters()}, 0, more, fromSaved);
     if (saved && more && dialog.open) {
       rows = [];
       await loadPage(start + 500);
@@ -413,6 +431,8 @@ function initPreview() {
     languages.replaceChildren();
     byId('batch-options-home').append(options);
     options.open = wasOpen;
+    split.checked = false;
+    syncBatchOptions();
   });
 }
 initPreview();

@@ -191,8 +191,9 @@ function makeJobRow(job) {
   const source = describeSource(job.url);
   const format = job.options?.format || 'mp4';
   const audio = isAudioFormat(format);
+  const split = !!job.options?.splitChapters;
   const prefix = job.playlistIndex ? String(job.playlistIndex).padStart(4, '0') + ' · ' : '';
-  const name = job.title ? prefix + job.title : job.path ? directoryName(job.path).replace(/\.(mp4|mkv|m4a|mp3|srt)$/i, '') : prefix + source.title;
+  const name = job.title ? prefix + job.title : job.path ? directoryName(job.path).replace(/\.(mp4|mkv|m4a|mp3|srt|zip)$/i, '') : prefix + source.title;
   const title = element('h3', 'job-title', name);
   title.id = 'job-title-' + job.id;
   row.setAttribute('aria-labelledby', title.id);
@@ -206,6 +207,7 @@ function makeJobRow(job) {
   meta.title = [owner, job.url, date && created.toLocaleString()].filter(Boolean).join(' · ');
   const identity = element('div', 'job-identity');
   identity.append(title, meta);
+  if (split) identity.append(element('div', 'job-clip', '按章拆分 · ZIP'));
   if (job.options?.startMs || job.options?.endMs) {
     identity.append(element('div', 'job-clip', '片段 ' + clipLabel(job.options)));
   }
@@ -266,7 +268,7 @@ function makeJobRow(job) {
       link.download = '';
       link.setAttribute('aria-label', '下载文件 · ' + name);
       actions.append(link);
-    } else actions.append(action('open', format === 'srt' ? '打开字幕' : '播放'), action('reveal', '打开目录', 'folder'));
+    } else actions.append(action('open', split ? '打开 ZIP' : format === 'srt' ? '打开字幕' : '播放'), action('reveal', '打开目录', 'folder'));
     if (subs && hasPermission('jobs.create')) {
       actions.append(action('save-srt', '另存字幕为 SRT · ' + subs, 'captions'));
     }
@@ -583,7 +585,7 @@ async function submitBatch(batch, duplicates = 0, keepOpen = false, preserveInpu
     byId('batch-subtitles').focus();
     return false;
   }
-  const clip = readClip(batch.items);
+  const clip = batch.splitChapters ? {} : readClip(batch.items);
   if (clip.error) {
     display(errorID, clip.error);
     byId('batch-options').open = true;
@@ -603,6 +605,7 @@ async function submitBatch(batch, duplicates = 0, keepOpen = false, preserveInpu
   }
   const submittedText = byId('urls').value;
   pendingSubmission = true;
+  if (preview) byId('preview-results').inert = true;
   byId('add').disabled = true;
   byId('add-label').textContent = '正在加入…';
   try {
@@ -630,6 +633,7 @@ async function submitBatch(batch, duplicates = 0, keepOpen = false, preserveInpu
     return false;
   } finally {
     pendingSubmission = false;
+    if (preview) byId('preview-results').inert = false;
     byId('add').disabled = !loaded;
     byId('add-label').textContent = '加入队列';
   }
@@ -677,7 +681,7 @@ byId('jobs').addEventListener('click', async event => {
     button.disabled = true;
     try {
       const response = await request('/api/jobs', {
-        items: [{url: job.url, title: job.title || '', index: job.playlistIndex || 0}],
+        items: [{url: job.url, title: Array.from(job.title || '').slice(0, 256).join(''), index: job.playlistIndex || 0}],
         numbered: !!job.playlistIndex, format: 'srt', startMs, endMs,
         extras: {subtitleLanguages, autoSubtitles},
       });

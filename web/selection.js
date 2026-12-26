@@ -91,7 +91,7 @@ byId('selection-tools').addEventListener('click', async event => {
     if (action === 'archives') {
       const {ticket} = await response.json();
       const link = element('a');
-      link.href = '/api/archive?' + new URLSearchParams({ticket});
+      link.href = './api/archive?' + new URLSearchParams({ticket});
       link.download = 'YT-Downloads.zip';
       document.body.append(link);
       link.click();

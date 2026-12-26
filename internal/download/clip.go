@@ -64,6 +64,8 @@ func (r ClipRange) intersect(start, end int64) (int64, int64) {
 	return max(start, r.StartMS) - r.StartMS, end - r.StartMS
 }
 
+var errEmptyCaptions = errors.New("所选时段没有字幕内容")
+
 var cueTime = regexp.MustCompile(`^([0-9]{1,5}):([0-5][0-9]):([0-5][0-9])[,\.]([0-9]{3})$`)
 
 func parseCueTime(raw string) (int64, bool) {
@@ -141,7 +143,7 @@ func (r ClipRange) writeSRT(ctx context.Context, src, dst string) error {
 		return err
 	}
 	if count == 0 {
-		return errors.New("所选时段没有字幕内容")
+		return errEmptyCaptions
 	}
 	return writer.Flush()
 }

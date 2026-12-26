@@ -118,6 +118,11 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 	if err := json.Unmarshal(info, &selected); err != nil {
 		return "", err
 	}
+	if j.options.SplitChapters {
+		if _, ok := chapterRanges(selected.Chapters, m.Duration); !ok {
+			return "", errInvalidChapters
+		}
+	}
 	if m.Duration > 0 && j.options.Active() {
 		if _, err := j.options.duration(m.Duration); err != nil {
 			return "", err
@@ -200,31 +205,17 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 		}
 		return "", errors.New("下载文件的时长不完整，重试将重新获取媒体")
 	}
-	clip := j.options.ClipRange
-	if clip.Active() {
-		duration, _ := strconv.ParseFloat(probe.Format.Duration, 64)
-		if _, err := clip.duration(duration); err != nil {
-			return "", err
-		}
-		limit := int64(math.Round(duration * 1000))
-		if clip.EndMS == 0 || clip.EndMS > limit {
-			clip.EndMS = limit
-		}
-		for i, track := range extra.tracks {
-			dst := filepath.Join(dir, "trimmed."+track.language+".srt")
-			if err := clip.writeSRT(j.ctx, track.path, dst); err != nil {
-				return "", err
-			}
-			extra.tracks[i].path = dst
-		}
-	}
-	if j.options.Metadata {
-		extra.metadata, err = writeMetadata(dir, m, selected, clip)
+	duration, _ := strconv.ParseFloat(probe.Format.Duration, 64)
+	var dst string
+	if j.options.SplitChapters {
+		dst, err = j.chapterArchive(dir, path, m, selected, probe, extra, duration)
+	} else {
+		extra, err = j.prepareAttachments(dir, m, selected, extra, duration, false)
 		if err != nil {
 			return "", err
 		}
+		dst, err = j.convert(path, dir, probe, extra)
 	}
-	dst, err := j.convert(path, dir, probe, extra)
 	if err == nil && len(extra.tracks) > 0 {
 		j.cacheCaptions(m, selected.subtitleSources, extra.tracks, dir)
 	}

@@ -321,7 +321,9 @@ func (j *job) publish(m media, rec record) (string, error) {
 // language (which may be less specific than the actual source code).
 // A cache write failure must not invalidate a successfully converted video.
 func (j *job) cacheCaptions(m media, sources subtitleSources, tracks []subtitleTrack, dir string) {
-	outputs, err := j.options.Outputs(true)
+	o := j.options
+	o.SplitChapters, o.ChapterSubtitles = false, false
+	outputs, err := o.Outputs(true)
 	if err != nil {
 		return
 	}

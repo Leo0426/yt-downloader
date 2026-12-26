@@ -8,6 +8,8 @@ import (
 
 // Options are captured when a task is queued so retries retain its settings.
 type Options struct {
+	SplitChapters    bool `json:"splitChapters,omitempty"`
+	ChapterSubtitles bool `json:"chapterSubtitles,omitempty"`
 	ClipRange
 	Extras
 	OutputFormat   string `json:"format,omitempty"`
@@ -39,6 +41,12 @@ func (o Options) AudioOnly() bool { return o.Format() == "m4a" || o.Format() == 
 func (o Options) Validate() error {
 	if err := o.ClipRange.Validate(); err != nil {
 		return err
+	}
+	if o.SplitChapters && (o.Active() || o.SubtitlesOnly()) {
+		return errors.New("按章拆分仅适用于完整视频或音频")
+	}
+	if o.ChapterSubtitles && (!o.SplitChapters || o.AudioOnly() || o.SubtitleLanguages == "") {
+		return errors.New("按章另存字幕时请先选择视频格式和字幕语言")
 	}
 	if o.ExportIndex < 0 || o.ExportIndex > MaxPlaylistIndex {
 		return errors.New("列表序号无效")
@@ -75,6 +83,10 @@ func (o Options) Validate() error {
 // Outputs keeps one independently retriable file per job. Splitting follows
 // validation of the whole language list, including duplicate and count limits.
 func (o Options) Outputs(saveSubtitles bool) ([]Options, error) {
+	if o.SplitChapters {
+		o.ChapterSubtitles = saveSubtitles
+		return []Options{o}, o.Validate()
+	}
 	if !o.SubtitlesOnly() && !saveSubtitles {
 		return []Options{o}, o.Validate()
 	}
@@ -134,6 +146,12 @@ func (o Options) Profile() string {
 	if o.Format() != "mp4" {
 		profile = strings.TrimSpace(o.Format() + " " + profile)
 	}
+	if o.SplitChapters {
+		profile += " chapters"
+		if o.ChapterSubtitles {
+			profile += "+srt"
+		}
+	}
 	if o.Active() {
 		profile += " clip=" + o.label()
 	}
@@ -163,7 +181,12 @@ func (j *job) key(m media) string {
 	return m.key()
 }
 
-func (j *job) extension() string      { return "." + j.options.Format() }
+func (j *job) extension() string {
+	if j.options.SplitChapters {
+		return ".zip"
+	}
+	return "." + j.options.Format()
+}
 func (j *job) objectFilename() string { return "video" + j.extension() }
 
 func (j *job) filename(m media) string {
@@ -176,6 +199,9 @@ func (j *job) filename(m media) string {
 	}
 	if j.options.AudioLanguage != "" && !j.options.SubtitlesOnly() {
 		suffix += " (audio " + strings.ToLower(j.options.AudioLanguage) + ")"
+	}
+	if j.options.SplitChapters {
+		suffix += " (chapters " + j.options.Format() + ")"
 	}
 	if j.options.Active() {
 		suffix += " (" + j.options.label() + ")"

@@ -238,7 +238,8 @@ func (a *application) outputDirectory(out string) (string, error) {
 }
 
 type jobBatch struct {
-	CollectionID string `json:"collectionId,omitempty"`
+	SplitChapters bool   `json:"splitChapters"`
+	CollectionID  string `json:"collectionId,omitempty"`
 	download.ClipRange
 	SaveSubtitles bool                   `json:"saveSubtitles"`
 	URLs          []string               `json:"urls"`
@@ -296,6 +297,10 @@ func (a *application) addBatch(actor identityPrincipal, batch jobBatch) (int, in
 	if batch.Extras != nil {
 		options.Extras = *batch.Extras
 	}
+	if batch.SplitChapters && (len(items) != 1 || batch.Numbered || batch.CollectionID != "") {
+		return 0, 0, errors.New("按章拆分请一次提交一个视频或音频")
+	}
+	options.SplitChapters = batch.SplitChapters
 	options.ClipRange = batch.ClipRange
 	outputs, err := options.Outputs(batch.SaveSubtitles)
 	if err != nil {

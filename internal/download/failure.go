@@ -41,6 +41,7 @@ var diagnosticMarkers = []struct {
 	{"dns_error", []string{"name resolution", "name or service not known", "no such host", "getaddrinfo failed", "nodename nor servname provided"}},
 	{"format_unavailable", []string{"requested format is not available", "no video formats found"}},
 	{"unsupported_source", []string{"unsupported url", "no video could be found"}},
+	{"invalid_chapters", []string{"来源章节不完整或数量不符"}},
 	{"invalid_clip", []string{"截取起点超出媒体时长", "截取时长校验失败"}},
 	{"empty_captions", []string{"所选时段没有字幕内容"}},
 	{"missing_subtitles", []string{"字幕时间码无效", "来源没有所选字幕语言", "未能下载字幕", "输出文件缺少字幕轨道", "unable to download video subtitles"}},
@@ -83,6 +84,8 @@ func Diagnose(text string) Failure {
 func explainFailure(text string, signals []string) Failure {
 	has := func(signal string) bool { return slices.Contains(signals, signal) }
 	switch {
+	case has("invalid_chapters"):
+		return Failure{Summary: "无法按章节拆分", Advice: "请预览并确认来源提供 2 至 500 个有效章节，或关闭按章拆分。"}
 	case has("invalid_clip"):
 		return Failure{Summary: "无法截取所选时段", Advice: "请确认起点早于媒体结束时间，调整起止时间后重新提交。"}
 	case has("empty_captions"):

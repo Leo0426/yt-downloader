@@ -12,9 +12,9 @@
   <script src="/account.js" defer></script>
   <script src="/preferences.js" defer></script>
   <script src="/app.js" defer></script>
-  <script src="/collections.js" defer></script>
-  <script src="/preview.js" defer></script>
-  <script src="/selection.js" defer></script>
+  <script src="./collections.js" defer></script>
+  <script src="./preview.js" defer></script>
+  <script src="./selection.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -96,13 +96,13 @@
                 <label id="subtitle-label"><span id="subtitle-caption">嵌入字幕</span><input type="text" id="batch-subtitles" maxlength="96" autocomplete="off" spellcheck="false" placeholder="语言代码，如 zh,en" aria-describedby="subtitle-help"></label>
                 <label id="auto-label"><input type="checkbox" id="batch-auto">允许自动字幕兜底</label>
                 <label id="bitrate-label" hidden>音频码率<select id="batch-bitrate"><option value="0">自动</option><option value="96">96 kbps</option><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label>
-                <label id="separate-label"><input type="checkbox" id="batch-separate">同时另存 SRT</label>
+                <label id="separate-label"><input type="checkbox" id="batch-separate"><span id="separate-caption">同时另存 SRT</span></label>
                 <label id="metadata-label"><input type="checkbox" id="batch-metadata">写入标题、作者和章节</label>
                 <button type="button" class="quiet" id="reset-batch">沿用默认值</button>
               </div>
               <p class="help" id="batch-audio-help">音轨可指定一种语言，如 en 或 ja。留空使用默认音轨，指定后找不到匹配会提示失败。</p>
               <p class="help" id="subtitle-help">留空不嵌入。最多 3 种语言，用逗号分隔。缺少所选字幕时任务会失败。</p>
-              <div class="extra-controls clip-controls">
+              <div id="clip-controls" class="extra-controls clip-controls">
                 <label>起点<input type="text" id="clip-start" maxlength="16" autocomplete="off" placeholder="0:00" aria-describedby="clip-help"></label>
                 <label>终点<input type="text" id="clip-end" maxlength="16" autocomplete="off" placeholder="至结尾" aria-describedby="clip-help"></label>
                 <button class="quiet" type="button" id="clip-reset" disabled>清除时间</button>
@@ -397,6 +397,10 @@
       <div id="preview-languages"></div>
       <label id="preview-number-label" hidden><input type="checkbox" id="preview-number">文件名前加列表序号</label>
       <label id="chapter-label" class="extra-controls" hidden>套用章节<select id="preview-chapter"></select></label>
+      <div id="split-control" hidden>
+        <label><input id="split-chapters" type="checkbox" aria-describedby="split-help"><span id="split-label">按章拆分</span></label>
+        <p class="help" id="split-help" hidden>各章共用一份源媒体，分别转码后按序号和章节名放入 ZIP。没有字幕的章节保留音视频。</p>
+      </div>
       <div id="preview-options"></div>
     </div>
     <div id="preview-pagination" hidden>

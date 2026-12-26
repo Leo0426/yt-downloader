@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +24,7 @@ type PreviewChapter struct {
 }
 
 type Preview struct {
+	CanSplit       bool             `json:"canSplit,omitempty"`
 	AudioLanguages []string         `json:"audioLanguages,omitempty"`
 	Chapters       []PreviewChapter `json:"chapters,omitempty"`
 	Collection     bool             `json:"collection"`
@@ -131,18 +131,7 @@ func parsePreview(data []byte, source string, start int) (Preview, error) {
 		p.AudioLanguages = audioLanguages(doc.Formats)
 		p.Subtitles = languageList(doc.Subtitles)
 		p.Automatic = languageList(doc.Automatic)
-		for _, ch := range doc.Chapters {
-			if doc.Duration > 0 {
-				ch.End = min(ch.End, doc.Duration)
-			}
-			clip := ClipRange{int64(math.Round(ch.Start * 1000)), int64(math.Round(ch.End * 1000))}
-			if clip.EndMS > 0 && clip.Validate() == nil {
-				p.Chapters = append(p.Chapters, PreviewChapter{previewTitle(ch.Title), clip})
-			}
-			if len(p.Chapters) == BatchLimit {
-				break
-			}
-		}
+		p.Chapters, p.CanSplit = chapterRanges(doc.Chapters, doc.Duration)
 		for _, f := range doc.Formats {
 			if size := min(f.Width, f.Height); size > 0 {
 				p.Resolutions = append(p.Resolutions, size)
