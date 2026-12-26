@@ -15,12 +15,17 @@ function canControlJob(job) {
   return hasPermission('jobs.control') && (job.ownerId === accountUserID() || hasPermission('jobs.controlAll'));
 }
 
+function canCollectJob(job) {
+  return isWebDeployment() && hasPermission('jobs.files') && finished.has(job.status) && !!job.path;
+}
+
 function bulkTargets(action) {
-  return selectable.filter(job => selectedJobs.has(job.id) && (!bulkStates[action] || bulkStates[action].has(job.status)));
+  const eligible = action === 'archives' ? canCollectJob : canControlJob;
+  return selectable.filter(job => selectedJobs.has(job.id) && eligible(job) && (!bulkStates[action] || bulkStates[action].has(job.status)));
 }
 
 function syncSelection(visible) {
-  selectable = visible.filter(canControlJob);
+  selectable = visible.filter(job => canControlJob(job) || canCollectJob(job));
   const toggle = byId('toggle-selection');
   toggle.hidden = !selectable.length && !selectingJobs;
   toggle.disabled = selectionPending;
@@ -36,6 +41,8 @@ function syncSelection(visible) {
   all.disabled = !selectable.length || selectionPending;
   byId('selection-count').textContent = '已选 ' + selectedJobs.size + ' 项';
   for (const button of document.querySelectorAll('[data-bulk]')) {
+    button.hidden = button.dataset.bulk === 'archives'
+      ? !isWebDeployment() || !hasPermission('jobs.files') : !hasPermission('jobs.control');
     const count = bulkTargets(button.dataset.bulk).length;
     button.dataset.label ||= button.textContent;
     button.textContent = button.dataset.label + (count ? ' (' + count + ')' : '');
@@ -80,11 +87,21 @@ byId('selection-tools').addEventListener('click', async event => {
   selectionPending = true;
   syncSelection(selectable);
   try {
-    await request('/api/' + action, {ids});
+    const response = await request('/api/' + action, {ids});
+    if (action === 'archives') {
+      const {ticket} = await response.json();
+      const link = element('a');
+      link.href = '/api/archive?' + new URLSearchParams({ticket});
+      link.download = 'YT-Downloads.zip';
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }
     await refreshing;
     for (const id of ids) selectedJobs.delete(id);
     selectingJobs = selectedJobs.size > 0;
-    notify(`已对 ${ids.length} 项执行「${button.dataset.label}」。`);
+    if (action === 'archives') notify(`正在打包下载 ${ids.length} 份成品。`);
+    else notify(`已对 ${ids.length} 项执行「${button.dataset.label}」。`);
   } catch (error) {
     notify(error.message);
   } finally {

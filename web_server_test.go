@@ -154,4 +154,25 @@ func TestWebBrowserDeployment(t *testing.T) {
 	if w.Body.Len() != 0 || w.Header().Get("Content-Length") != "6" {
 		t.Fatal("invalid HEAD")
 	}
+	const selection = `{"ids":["own"]}`
+	demand(routeCall(desktop, "POST", origin, "/api/archives", selection, launch, admin), 404)
+	demand(do("POST", "/api/archives", selection, nil, nil), 401)
+	demand(do("POST", "/api/archives", selection, reader, nil), 403)
+	demand(do("POST", "/api/archives", `{"ids":["own","other"]}`, operator, nil), 404)
+	w = do("POST", "/api/archives", selection, operator, nil)
+	demand(w, 200)
+	var grant struct{ Ticket string }
+	if err := json.Unmarshal(w.Body.Bytes(), &grant); err != nil || grant.Ticket == "" {
+		t.Fatal(err, w.Body.String())
+	}
+	route := "/api/archive?ticket=" + url.QueryEscape(grant.Ticket)
+	demand(routeCall(desktop, "GET", origin, route, "", launch, admin), 404)
+	demand(do("GET", route, "", reader, nil), 403)
+	demand(do("GET", route, "", admin, nil), 404)
+	w = do("GET", route, "", operator, nil)
+	demand(w, 200)
+	if w.Header().Get("Content-Type") != "application/zip" || !strings.HasPrefix(w.Body.String(), "PK") {
+		t.Fatal("invalid ZIP response")
+	}
+	demand(do("GET", route, "", operator, nil), 404)
 }

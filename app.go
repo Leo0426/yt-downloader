@@ -56,6 +56,7 @@ type application struct {
 	updating, previewing                     bool
 	maintenanceQueued                        bool
 	active                                   map[string]context.CancelFunc
+	archives                                 map[string]archiveGrant
 	wake                                     chan struct{}
 	wg                                       sync.WaitGroup
 	logger                                   *log.Logger

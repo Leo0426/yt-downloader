@@ -250,7 +250,7 @@ function makeJobRow(job) {
   }
   const actions = element('div', 'job-actions');
   const control = canControlJob(job);
-  if (control && selectingJobs) {
+  if (selectingJobs && (control || canCollectJob(job))) {
     const check = element('input', 'select-job');
     check.type = 'checkbox';
     check.setAttribute('aria-label', '选择任务 · ' + name);

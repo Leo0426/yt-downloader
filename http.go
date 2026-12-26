@@ -24,6 +24,8 @@ var businessPermissions = map[string]string{
 	"GET /api/log":              "jobs.logs",
 	"GET /api/file":             "jobs.files",
 	"HEAD /api/file":            "jobs.files",
+	"POST /api/archives":        "jobs.files",
+	"GET /api/archive":          "jobs.files",
 	"POST /api/preview":         "jobs.create",
 	"POST /api/jobs":            "jobs.create",
 	"POST /api/pause":           "jobs.control",
@@ -187,7 +189,7 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 			return
 		}
 		switch r.URL.Path {
-		case "/api/file":
+		case "/api/file", "/api/archives", "/api/archive":
 			if !site.web {
 				fail(404, "找不到请求的功能")
 				return
@@ -234,6 +236,9 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 				state["deployment"] = site.name()
 				json.NewEncoder(w).Encode(state)
 				return
+			case "/api/archive":
+				a.serveArchive(w, r, actor)
+				return
 			case "/api/file":
 				a.serveJobFile(w, r, actor)
 				return
@@ -259,6 +264,13 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 			}
 		}
 		switch r.URL.Path {
+		case "/api/archives":
+			var ticket string
+			ticket, err = a.prepareArchive(actor, input.IDs)
+			if err == nil {
+				json.NewEncoder(w).Encode(map[string]string{"ticket": ticket})
+				return
+			}
 		case "/api/preview":
 			preview, previewErr := a.preview(r.Context(), input.URLs, input.Start)
 			if previewErr != nil {

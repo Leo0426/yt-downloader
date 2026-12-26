@@ -115,7 +115,7 @@ func TestAccountsUseSeparateQueuesAndProtectBusinessRoutes(t *testing.T) {
 			continue
 		}
 		method, path, _ := strings.Cut(key, " ")
-		if path == "/api/file" {
+		if path == "/api/file" || path == "/api/archives" || path == "/api/archive" {
 			check(method, path, "", viewer, 404)
 			continue
 		}
