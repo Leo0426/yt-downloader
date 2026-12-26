@@ -117,7 +117,7 @@ func (a *application) reconcileMediaPaths() error {
 			j.Log = logPath
 			changed = true
 		}
-		if j.Status == "queued" || j.Status == "running" {
+		if j.Status == "queued" || j.Status == "running" || j.Status == "paused" {
 			dir, err := a.outputDirectory(j.OutDir)
 			if err != nil {
 				j.Status, j.AIRetry = "failed", nil

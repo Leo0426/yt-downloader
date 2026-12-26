@@ -8,12 +8,15 @@ import (
 
 // Options are captured when a task is queued so retries retain its settings.
 type Options struct {
+	Extras
 	OutputFormat   string `json:"format,omitempty"`
 	MaxResolution  int    `json:"maxResolution"`
 	CompatibleMP4  bool   `json:"compatibleMP4"`
 	TimeoutSeconds int    `json:"timeoutSeconds"`
 	Retries        int    `json:"retries"`
 	RateLimitKiB   int    `json:"rateLimitKiB"`
+	// ExportIndex only changes the published filename, never the shared cache.
+	ExportIndex int `json:"-"`
 	// RecoveryStrategy applies only to the current assisted download attempt.
 	RecoveryStrategy string `json:"-"`
 }
@@ -31,6 +34,9 @@ func (o Options) Format() string {
 func (o Options) AudioOnly() bool { return o.Format() == "m4a" || o.Format() == "mp3" }
 
 func (o Options) Validate() error {
+	if o.ExportIndex < 0 || o.ExportIndex > MaxPlaylistIndex {
+		return errors.New("列表序号无效")
+	}
 	switch o.RecoveryStrategy {
 	case "", "network", "combined", "ipv4":
 	default:
@@ -53,7 +59,7 @@ func (o Options) Validate() error {
 	if o.RateLimitKiB < 0 || o.RateLimitKiB > 1048576 {
 		return errors.New("限速需在 0 到 1048576 KiB/s 之间")
 	}
-	return nil
+	return o.Extras.validate()
 }
 
 func ValidResolution(size int) bool {
@@ -80,10 +86,24 @@ func (o Options) rendition() string {
 
 // Profile only describes output identity. The existing MP4 cache keys are stable.
 func (o Options) Profile() string {
-	if o.Format() == "mp4" {
-		return o.rendition()
+	profile := o.rendition()
+	if o.Format() != "mp4" {
+		profile = strings.TrimSpace(o.Format() + " " + profile)
 	}
-	return strings.TrimSpace(o.Format() + " " + o.rendition())
+	if o.Metadata {
+		profile += " tags"
+	}
+	if o.AudioOnly() {
+		if o.AudioBitrate != 0 {
+			profile += " " + strconv.Itoa(o.AudioBitrate) + "k"
+		}
+	} else if o.SubtitleLanguages != "" {
+		profile += " subs=" + strings.ToLower(o.SubtitleLanguages)
+		if o.AutoSubtitles {
+			profile += " auto"
+		}
+	}
+	return strings.TrimSpace(profile)
 }
 
 func (j *job) key(m media) string {
@@ -100,6 +120,15 @@ func (j *job) filename(m media) string {
 	stem := strings.TrimSuffix(filename(m), ".mp4")
 	if label := j.options.rendition(); label != "" {
 		stem += " (" + label + ")"
+	}
+	if j.options.AudioOnly() && j.options.AudioBitrate != 0 {
+		stem += " (" + strconv.Itoa(j.options.AudioBitrate) + "k)"
+	}
+	if !j.options.AudioOnly() && j.options.SubtitleLanguages != "" {
+		stem += " (subs)"
+	}
+	if j.options.Metadata {
+		stem += " (tags)"
 	}
 	return stem + j.extension()
 }

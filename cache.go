@@ -65,9 +65,9 @@ func (a *application) clearCache() error {
 		return errors.New("请等待当前任务结束后再清理缓存")
 	}
 	for _, j := range a.Jobs {
-		if j.Status == "queued" {
+		if j.Status == "queued" || j.Status == "paused" {
 			a.mu.Unlock()
-			return errors.New("队列中还有未处理的任务")
+			return errors.New("队列中还有等待中或已暂停的任务")
 		}
 	}
 	// Atomically detach the old cache before allowing the worker to begin a new job.

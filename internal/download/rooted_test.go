@@ -51,3 +51,30 @@ func TestPublishConfinedToCurrentOutputRoot(t *testing.T) {
 		t.Fatalf("outside content changed: %v, %v", entries, err)
 	}
 }
+
+func TestNumberedPublicationKeepsCacheName(t *testing.T) {
+	ctx := context.Background()
+	root, out := t.TempDir(), t.TempDir()
+	engine := New(root)
+	mediaID := media{ID: "5OiyIV85E2w", Extractor: "Youtube"}
+	raw := "https://youtu.be/" + mediaID.ID
+	j, err := engine.newJob(ctx, raw, out, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(root, "source")
+	if err := os.WriteFile(file, []byte("sample"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.store(mediaID, file, "sample.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	for index, want := range map[int]string{0: "sample.mp4", 42: "0042 - sample.mp4", 507: "0507 - sample.mp4"} {
+		options := DefaultOptions()
+		options.ExportIndex = index
+		got, hit, err := engine.TryCached(ctx, raw, out, nil, nil, options)
+		if err != nil || !hit || filepath.Base(got.Path) != want {
+			t.Fatal(got, hit, err)
+		}
+	}
+}

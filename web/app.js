@@ -3,8 +3,8 @@
 const byId = id => document.getElementById(id);
 const nativeDesktop = window.desktop;
 const isMac = /Mac/.test(navigator.platform);
-const labels = {queued: '等待中', running: '下载中', done: '已完成', cached: '已复用', failed: '失败', canceled: '已取消'};
-const active = new Set(['queued', 'running']);
+const labels = {queued: '等待中', paused: '已暂停', running: '下载中', done: '已完成', cached: '已复用', failed: '失败', canceled: '已取消'};
+const active = new Set(['queued', 'running', 'paused']);
 const finished = new Set(['done', 'cached']);
 let state = {jobs: [], tools: [], outDir: '', busy: false};
 let selectedFilter = 'all';
@@ -121,7 +121,7 @@ function syncNavigation(settings) {
 }
 
 function filtersMatch(status) {
-  if (selectedFilter === 'active') return active.has(status);
+  if (selectedFilter === 'active') return status === 'running' || status === 'queued';
   if (selectedFilter === 'finished') return finished.has(status);
   return selectedFilter === 'all' || selectedFilter === status;
 }
@@ -191,7 +191,8 @@ function makeJobRow(job) {
   const source = describeSource(job.url);
   const format = job.options?.format || 'mp4';
   const audio = isAudioFormat(format);
-  const name = job.title || (job.path && directoryName(job.path).replace(/\.(mp4|mkv|m4a|mp3)$/i, '')) || source.title;
+  const prefix = job.playlistIndex ? String(job.playlistIndex).padStart(4, '0') + ' · ' : '';
+  const name = job.title ? prefix + job.title : job.path ? directoryName(job.path).replace(/\.(mp4|mkv|m4a|mp3)$/i, '') : prefix + source.title;
   const title = element('h3', 'job-title', name);
   title.id = 'job-title-' + job.id;
   row.setAttribute('aria-labelledby', title.id);
@@ -210,9 +211,11 @@ function makeJobRow(job) {
   const output = element('div', 'job-output');
   output.append(element('span', 'job-format', format.toUpperCase()));
   const cap = job.options?.maxResolution;
-  const profile = audio ? '音频' : cap ? '≤ ' + cap + 'p' : '最佳画质';
+  const profile = audio ? (job.options?.audioBitrate ? job.options.audioBitrate + ' kbps' : '音频') : cap ? '≤ ' + cap + 'p' : '最佳画质';
   output.append(element('span', 'job-quality', profile));
-  output.title = [format.toUpperCase(), profile, format === 'mp4' && job.options?.compatibleMP4 ? 'H.264 / AAC' : ''].filter(Boolean).join(' · ');
+  const subs = !audio && job.options?.subtitleLanguages;
+  if (subs) output.append(element('span', 'job-quality job-subs', '字幕 ' + subs));
+  output.title = [format.toUpperCase(), profile, subs && '字幕 ' + subs, job.options?.metadata && '媒体信息', format === 'mp4' && job.options?.compatibleMP4 ? 'H.264 / AAC' : ''].filter(Boolean).join(' · ');
 
   const status = element('div', 'job-state');
   const line = element('div', 'status-line');
@@ -243,7 +246,14 @@ function makeJobRow(job) {
     status.append(note);
   }
   const actions = element('div', 'job-actions');
-  const control = hasPermission('jobs.control') && (job.ownerId === accountUserID() || hasPermission('jobs.controlAll'));
+  const control = canControlJob(job);
+  if (control && selectingJobs) {
+    const check = element('input', 'select-job');
+    check.type = 'checkbox';
+    check.setAttribute('aria-label', '选择任务 · ' + name);
+    check.checked = selectedJobs.has(job.id);
+    mark.replaceWith(check);
+  }
   if (hasPermission('jobs.files') && finished.has(job.status) && job.path) {
     if (isWebDeployment()) {
       const link = element('a', 'action', '下载文件');
@@ -255,7 +265,9 @@ function makeJobRow(job) {
   }
   if (control && hasPermission('jobs.ai') && job.status === 'failed') actions.append(action('ai-retry', 'AI 辅助下载'));
   if (control && (job.status === 'failed' || job.status === 'canceled')) actions.append(action('retry', '重试', job.status === 'failed' ? 'undo' : ''));
-  if (control && active.has(job.status)) actions.append(action('cancel', '取消'));
+  if (control && active.has(job.status)) {
+    actions.append(job.status === 'paused' ? action('resume', '恢复任务', 'play') : action('pause', '暂停任务', 'pause'), action('cancel', '取消'));
+  }
   if (hasPermission('jobs.logs')) actions.append(action('log', job.status === 'failed' ? '原因与日志' : '日志', 'log'));
   if (control) actions.append(action('delete', '删除任务', 'trash'));
   row.append(main, output, status, actions);
@@ -265,6 +277,7 @@ function makeJobRow(job) {
 function jobAINote(job) {
   if (job.aiNote) return 'AI 辅助 · ' + job.aiNote;
   if (job.aiRetry && job.status === 'queued') return 'AI 辅助 · 等待队列调度';
+  if (job.aiRetry && job.status === 'paused') return 'AI 辅助下载已暂停';
   if (job.aiRetry && job.status === 'running') return 'AI 辅助下载中';
   return '';
 }
@@ -283,7 +296,7 @@ function emptyMessage() {
     detail = '试试视频标题、文件名或链接中的其他关键词。';
     resetLabel = '清除搜索';
   } else if (selectedFilter !== 'all') {
-    title = {active: '暂无进行中的任务', finished: '暂无已完成的任务', failed: '暂无失败任务', canceled: '暂无已取消的任务'}[selectedFilter] || '当前分类暂无任务';
+    title = {active: '暂无进行中的任务', paused: '暂无已暂停的任务', finished: '暂无已完成的任务', failed: '暂无失败任务', canceled: '暂无已取消的任务'}[selectedFilter] || '当前分类暂无任务';
     detail = '可以返回全部任务查看其他下载记录。';
     resetLabel = '查看全部任务';
   }
@@ -320,14 +333,16 @@ function renderJobs() {
     if (searchTerm && ![job.url, job.title || '', directoryName(job.path || ''), describeSource(job.url).title]
       .some(value => value.toLowerCase().includes(searchTerm))) continue;
     if (job.status === 'running') running.push(job);
-    else if (job.status === 'queued') waiting.push(job);
+    else if (active.has(job.status)) waiting.push(job);
     else history.push(job);
   }
   const visible = [...running, ...waiting, ...history.reverse()];
   byId('total-count').textContent = visible.length;
+  syncSelection(visible);
   const focus = document.activeElement;
   const focusId = focus.closest('.job-row')?.dataset.id;
   const focusAction = focus.dataset.action;
+  const focusCheck = focus.classList.contains('select-job');
   const keys = new Set(visible.map(job => job.id));
   for (const [id, value] of jobRows) {
     if (!keys.has(id)) {
@@ -345,7 +360,7 @@ function renderJobs() {
   if (list.querySelector('.empty')) list.replaceChildren();
   delete list.dataset.empty;
   visible.forEach((job, index) => {
-    const signature = JSON.stringify([job.url, job.title, job.created, job.ownerId, job.ownerName, job.status, job.message, job.path, job.options, job.failure, job.aiNote, !!job.aiRetry]);
+    const signature = JSON.stringify([selectingJobs, job.url, job.title, job.created, job.ownerId, job.ownerName, job.status, job.message, job.path, job.options, job.failure, job.aiNote, !!job.aiRetry]);
     let cached = jobRows.get(job.id);
     if (cached?.signature !== signature) {
       const row = makeJobRow(job);
@@ -355,15 +370,15 @@ function renderJobs() {
     }
     if (list.children[index] !== cached.row) list.insertBefore(cached.row, list.children[index] || null);
   });
-  if (focusId && focusAction && !focus.isConnected) {
+  if (focusId && (focusAction || focusCheck) && !focus.isConnected) {
     const row = jobRows.get(focusId)?.row;
-    const replacement = row?.querySelector(`[data-action="${focusAction}"]`) || row?.querySelector('button') || byId('task-title');
+    const replacement = row?.querySelector(focusCheck ? '.select-job' : `[data-action="${focusAction}"]`) || row?.querySelector('button') || byId('task-title');
     replacement.focus({preventScroll: true});
   }
 }
 
 function renderOverview() {
-  const counts = {running: 0, queued: 0, done: 0, failed: 0, canceled: 0};
+  const counts = {running: 0, queued: 0, paused: 0, done: 0, failed: 0, canceled: 0};
   for (const job of state.jobs) {
     if (finished.has(job.status)) counts.done++;
     else if (Object.hasOwn(counts, job.status)) counts[job.status]++;
@@ -373,6 +388,8 @@ function renderOverview() {
   byId('metric-done').textContent = counts.done;
   byId('stat-failed').textContent = counts.failed;
   byId('stat-total').textContent = state.jobs.length;
+  byId('stat-paused').textContent = counts.paused;
+  document.querySelector('[data-filter="paused"]').hidden = !counts.paused && selectedFilter !== 'paused';
   byId('stat-canceled').textContent = counts.canceled;
   document.querySelector('[data-filter="canceled"]').hidden = !counts.canceled && selectedFilter !== 'canceled';
 }
@@ -529,10 +546,26 @@ byId('add-form').addEventListener('submit', async event => {
     if (firstInvalid) urlInput.setSelectionRange(firstInvalid.start, firstInvalid.end);
     return;
   }
+  await submitBatch({urls}, duplicates);
+});
+
+async function submitBatch(batch, duplicates = 0, keepOpen = false) {
+  const preview = !!batch.items;
+  if (pendingSubmission || !loaded || !hasPermission('jobs.create')) return false;
+  const errorID = preview ? 'preview-error' : 'input-error';
+  display(errorID, '');
+  const extras = batchExtras();
+  if (!validLanguages(extras.subtitleLanguages)) {
+    display(errorID, '请输入最多 3 个不同的字幕语言代码，例如 zh-Hans,en。');
+    byId('batch-options').open = true;
+    byId('batch-subtitles').focus();
+    return false;
+  }
   const outDir = state.outDir;
   const format = byId('batch-format').value;
   const resolution = byId('batch-quality').disabled ? '' : byId('batch-quality').value;
   if (!outDir && hasPermission('settings.manage')) {
+    if (preview) byId('preview-dialog').close();
     setPage(true);
     showSettingsCategory('download');
     notify('请先设置默认保存位置。');
@@ -544,31 +577,37 @@ byId('add-form').addEventListener('submit', async event => {
   byId('add').disabled = true;
   byId('add-label').textContent = '正在加入…';
   try {
-    const response = await request('/api/jobs', {urls, ...(hasPermission('settings.manage') ? {outDir} : {}), format, ...(resolution === '' ? {} : {resolution: Number(resolution)})});
+    const response = await request('/api/jobs', {...batch, extras, ...(hasPermission('settings.manage') ? {outDir} : {}), format, ...(resolution === '' ? {} : {resolution: Number(resolution)})});
     const result = await response.json();
-    if (urlInput.value === submittedText) {
+    if (preview && !keepOpen) byId('preview-dialog').close();
+    if (urlInput.value === submittedText && !keepOpen) {
       urlInput.value = '';
       updateLinkCount();
     }
     const skipped = (result.skipped || 0) + duplicates;
-    if (!result.added && skipped) notify('相同的任务已在队列中。');
-    else notify(`已加入 ${result.added} 个任务${skipped ? `，跳过 ${skipped} 个重复链接` : ''}。`);
+    const message = !result.added && skipped ? '相同的任务已在队列中。'
+      : `已加入 ${result.added} 个任务${skipped ? `，跳过 ${skipped} 个重复链接` : ''}。`;
+    if (keepOpen) display('preview-feedback', message);
+    else notify(message);
     byId('search-jobs').value = '';
     searchTerm = '';
     setFilter('all');
+    await refreshing;
     await refresh();
+    return true;
   } catch (error) {
-    display('input-error', error.message);
+    display(errorID, error.message);
+    return false;
   } finally {
     pendingSubmission = false;
     byId('add').disabled = !loaded;
     byId('add-label').textContent = '加入队列';
   }
-});
+}
 
 function setFilter(value) {
   selectedFilter = value;
-  const viewNames = {all: hasPermission('jobs.viewAll') ? '全部任务' : '我的任务', active: '进行中', finished: '已完成', failed: '失败任务', canceled: '已取消'};
+  const viewNames = {all: hasPermission('jobs.viewAll') ? '全部任务' : '我的任务', active: '进行中', paused: '已暂停', finished: '已完成', failed: '失败任务', canceled: '已取消'};
   byId('view-name').textContent = viewNames[value];
   if (byId('queue-panel').hidden) setPage(false);
   else syncNavigation(false);
@@ -641,6 +680,7 @@ byId('jobs').addEventListener('click', async event => {
   button.disabled = true;
   try {
     await request('/api/' + name, {id});
+    await refreshing;
     if (name === 'retry' || name === 'ai-retry') {
       setFilter('all');
       notify(name === 'ai-retry' ? '已提交 AI 辅助下载请求。' : '已提交重试。');
@@ -856,7 +896,8 @@ async function poll() {
   await refresh();
   if (!shuttingDown) setTimeout(poll, document.hidden ? 5000 : state.busy ? 800 : 1800);
 }
-accountStart().then(signedIn => {
+document.addEventListener('DOMContentLoaded', async () => {
+  const signedIn = await accountStart();
   if (!signedIn) return;
   initPreferences();
   configureWorkspace();

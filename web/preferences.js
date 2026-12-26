@@ -1,6 +1,6 @@
 'use strict';
 
-const settingsFields = ['out-dir', 'output-format', 'resolution', 'concurrency', 'compatible', 'timeout', 'retries', 'limit', 'ai-protocol', 'ai-base-url', 'ai-model', 'ai-key', 'theme', 'glass'];
+const settingsFields = ['out-dir', 'output-format', 'subtitles', 'auto-subs', 'metadata', 'bitrate', 'resolution', 'concurrency', 'compatible', 'timeout', 'retries', 'limit', 'ai-protocol', 'ai-base-url', 'ai-model', 'ai-key', 'theme', 'glass'];
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 let settingsDirty = false;
 let settingsSaving = false;
@@ -64,6 +64,10 @@ function readSettings() {
       ai: readAISettings(),
       download: {
         format: byId('output-format').value,
+        subtitleLanguages: languageInput('subtitles'),
+        autoSubtitles: byId('auto-subs').checked,
+        metadata: byId('metadata').checked,
+        audioBitrate: Number(byId('bitrate').value),
         maxResolution: Number(byId('resolution').value),
         compatibleMP4: byId('compatible').checked,
         timeoutSeconds: byId('timeout').valueAsNumber,
@@ -85,6 +89,10 @@ function fillSettings(config) {
   byId('glass').checked = glass;
   byId('output-format').value = download.format || 'mp4';
   byId('resolution').value = download.maxResolution;
+  byId('subtitles').value = download.subtitleLanguages || '';
+  byId('auto-subs').checked = !!download.autoSubtitles;
+  byId('metadata').checked = !!download.metadata;
+  byId('bitrate').value = download.audioBitrate || 0;
   byId('concurrency').value = config.preferences.concurrency ?? 2;
   byId('compatible').checked = download.compatibleMP4;
   byId('timeout').value = download.timeoutSeconds;
@@ -245,6 +253,7 @@ function syncFormatControls() {
     quality.value = quality.dataset.videoQuality || '';
   }
   quality.disabled = audio;
+  syncBatchOptions(audio);
   const selected = byId('output-format').value;
   byId('resolution').disabled = isAudioFormat(selected);
   byId('resolution-help').textContent = isAudioFormat(selected) ? '仅保存音频时无需设置分辨率。' : '按画面短边计算，可在添加任务时单独指定。';
@@ -318,6 +327,18 @@ function showSettingsCategory(category) {
   if (category === 'storage' && hasPermission('storage.manage')) refreshCache();
 }
 
+function languageInput(id) {
+  return byId(id).value.trim().replace(/\s*[,，]\s*/g, ',');
+}
+
+function validLanguages(value) {
+  if (value === undefined || value === '') return true;
+  if (typeof value !== 'string') return false;
+  const codes = value.toLowerCase().split(',');
+  return codes.length <= 3 && new Set(codes).size === codes.length &&
+    codes.every(code => code !== 'all' && /^[a-z]{2,3}(-[a-z0-9]{1,8}){0,3}$/.test(code));
+}
+
 function validationError(config) {
   const prefs = config?.preferences;
   const d = prefs?.download;
@@ -327,6 +348,9 @@ function validationError(config) {
   if (!['mp4', 'mkv', 'm4a', 'mp3'].includes(d?.format ?? 'mp4')) return '输出格式无效。';
   if (!between(prefs.concurrency ?? 2, 1, 6)) return '同时下载的任务数需要在 1 到 6 之间。';
   if (![0, 480, 720, 1080, 1440, 2160].includes(d?.maxResolution) || typeof d?.compatibleMP4 !== 'boolean') return '画质配置无效。';
+  if (!validLanguages(d.subtitleLanguages)) return '请输入最多 3 个不同的字幕语言代码，例如 zh-Hans,en。';
+  if (![0, 96, 128, 192, 256, 320].includes(d.audioBitrate ?? 0)) return '音频码率无效。';
+  if (['autoSubtitles', 'metadata'].some(k => d[k] !== undefined && typeof d[k] !== 'boolean')) return '字幕或媒体信息设置无效。';
   if (!between(d.timeoutSeconds, 5, 180)) return '连接超时需在 5 到 180 秒之间。';
   if (!between(d.retries, 0, 10)) return '自动重试次数需在 0 到 10 之间。';
   if (!between(d.rateLimitKiB, 0, 1048576)) return '限速需在 0 到 1048576 KiB/s 之间。';
@@ -349,6 +373,7 @@ async function saveSettings() {
   if (error) {
     const {baseURL, model} = config.preferences.ai;
     let invalid = byId('preference-content').querySelector('input:invalid');
+    if (!invalid && !validLanguages(config.preferences.download.subtitleLanguages)) invalid = byId('subtitles');
     if (!invalid && !config.outDir) invalid = byId('out-dir');
     if (!invalid && (model || baseURL || aiKey)) invalid = byId(missingAIField(config.preferences.ai) || 'ai-base-url');
     if (invalid) {

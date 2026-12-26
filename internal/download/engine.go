@@ -1,4 +1,4 @@
-// Package download resolves one video per URL and publishes verified MP4 files.
+// Package download previews collections and publishes verified media files.
 package download
 
 import (
@@ -83,13 +83,22 @@ func videoID(u *url.URL) string {
 	return id
 }
 
-// NormalizeURL removes Markdown escapes and playback offsets on YouTube videos.
-func NormalizeURL(raw string) (string, error) {
+// ParseURL validates a source without discarding playlist parameters.
+func ParseURL(raw string) (*url.URL, error) {
 	raw = strings.TrimSpace(raw)
 	raw = strings.NewReplacer(`\:`, ":", `\.`, ".", `\&`, "&", `\?`, "?").Replace(strings.TrimRight(raw, `\`))
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
-		return "", errors.New("请输入有效的 HTTP 或 HTTPS 视频链接")
+		return nil, errors.New("请输入有效的 HTTP 或 HTTPS 视频链接")
+	}
+	return u, nil
+}
+
+// NormalizeURL removes Markdown escapes and playback offsets on YouTube videos.
+func NormalizeURL(raw string) (string, error) {
+	u, err := ParseURL(raw)
+	if err != nil {
+		return "", err
 	}
 	if id := videoID(u); id != "" {
 		return "https://www.youtube.com/watch?v=" + id, nil

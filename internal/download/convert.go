@@ -9,10 +9,11 @@ import (
 	"strings"
 )
 
-func (j *job) convert(path, dir string, input mediaInfo) (string, error) {
+func (j *job) convert(path, dir string, input mediaInfo, extra attachments) (string, error) {
 	format := j.options.Format()
 	dst := filepath.Join(dir, "prepared"+j.extension())
 	base := []string{"-nostdin", "-hide_banner", "-y", "-v", "warning", "-i", path}
+	base = extra.inputs(base)
 	outputArgs := func(transcode bool) []string {
 		// Always make a new slice so a retry cannot overwrite the first command's options.
 		args := append([]string(nil), base...)
@@ -26,7 +27,7 @@ func (j *job) convert(path, dir string, input mediaInfo) (string, error) {
 		if format == "mp4" || format == "m4a" {
 			args = append(args, "-movflags", "+faststart")
 		}
-		return append(args, dst)
+		return append(extra.mapStreams(args, format), dst)
 	}
 	j.stage("封装并校验 " + strings.ToUpper(format))
 	var log stderrTail
@@ -42,6 +43,15 @@ func (j *job) convert(path, dir string, input mediaInfo) (string, error) {
 	actual, err := j.inspect(dst, true)
 	if err != nil {
 		return "", err
+	}
+	subtitles := 0
+	for _, s := range actual.Streams {
+		if s.Type == "subtitle" && s.Packets != "" && s.Packets != "0" && s.Packets != "N/A" {
+			subtitles++
+		}
+	}
+	if subtitles < len(extra.tracks) {
+		return "", errors.New("输出文件缺少字幕轨道")
 	}
 	duration, _ := strconv.ParseFloat(input.Format.Duration, 64)
 	if !j.validOutput(input, actual, duration) {
@@ -87,6 +97,13 @@ func (j *job) videoEncoding(video stream, transcode bool) []string {
 }
 
 func (j *job) audioEncoding(codec string, transcode bool) []string {
+	if j.options.AudioOnly() && j.options.AudioBitrate != 0 {
+		encoder := "aac"
+		if j.options.Format() == "mp3" {
+			encoder = "libmp3lame"
+		}
+		return []string{"-c:a", encoder, "-b:a", strconv.Itoa(j.options.AudioBitrate) + "k"}
+	}
 	switch j.options.Format() {
 	case "mp3":
 		if codec == "mp3" {

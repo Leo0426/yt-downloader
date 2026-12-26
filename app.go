@@ -22,20 +22,21 @@ import (
 )
 
 type job struct {
-	OwnerID string            `json:"ownerId,omitempty"`
-	Title   string            `json:"title,omitempty"`
-	ID      string            `json:"id"`
-	URL     string            `json:"url"`
-	OutDir  string            `json:"outDir"`
-	Status  string            `json:"status"`
-	Message string            `json:"message"`
-	Path    string            `json:"path"`
-	Log     string            `json:"log"`
-	Created string            `json:"created"`
-	Options download.Options  `json:"options"`
-	Failure *download.Failure `json:"failure,omitempty"`
-	AIRetry *assistedRetry    `json:"aiRetry,omitempty"`
-	AINote  string            `json:"aiNote,omitempty"`
+	PlaylistIndex int               `json:"playlistIndex,omitempty"`
+	OwnerID       string            `json:"ownerId,omitempty"`
+	Title         string            `json:"title,omitempty"`
+	ID            string            `json:"id"`
+	URL           string            `json:"url"`
+	OutDir        string            `json:"outDir"`
+	Status        string            `json:"status"`
+	Message       string            `json:"message"`
+	Path          string            `json:"path"`
+	Log           string            `json:"log"`
+	Created       string            `json:"created"`
+	Options       download.Options  `json:"options"`
+	Failure       *download.Failure `json:"failure,omitempty"`
+	AIRetry       *assistedRetry    `json:"aiRetry,omitempty"`
+	AINote        string            `json:"aiNote,omitempty"`
 }
 type state struct {
 	OutDir      string      `json:"outDir"`
@@ -52,7 +53,7 @@ type application struct {
 	ctx                                      context.Context
 	cancel                                   context.CancelFunc
 	root, cache, maintenance, maintenanceLog string
-	updating                                 bool
+	updating, previewing                     bool
 	maintenanceQueued                        bool
 	active                                   map[string]context.CancelFunc
 	wake                                     chan struct{}
@@ -232,15 +233,39 @@ func (a *application) outputDirectory(out string) (string, error) {
 	return out, nil
 }
 
+type jobBatch struct {
+	URLs       []string               `json:"urls"`
+	Items      []download.PreviewItem `json:"items"`
+	Numbered   bool                   `json:"numbered"`
+	OutDir     string                 `json:"outDir"`
+	Resolution *int                   `json:"resolution"`
+	Format     string                 `json:"format"`
+	Extras     *download.Extras       `json:"extras"`
+}
+
 func (a *application) add(actor identityPrincipal, raw []string, out string, resolution *int, format string) (int, int, error) {
+	return a.addBatch(actor, jobBatch{URLs: raw, OutDir: out, Resolution: resolution, Format: format})
+}
+
+func (a *application) addBatch(actor identityPrincipal, batch jobBatch) (int, int, error) {
 	if actor.ID == "" || !actor.Can("jobs.create") {
 		return 0, 0, errAccessDenied
 	}
-	if len(raw) == 0 || len(raw) > 500 {
+	items := batch.Items
+	if len(batch.URLs) > 0 {
+		if len(items) > 0 || batch.Numbered || len(batch.URLs) > download.BatchLimit {
+			return 0, 0, errors.New("请单独提交最多 500 个链接或预览条目")
+		}
+		for _, u := range batch.URLs {
+			items = append(items, download.PreviewItem{URL: u})
+		}
+	}
+	if len(items) == 0 || len(items) > download.BatchLimit {
 		return 0, 0, errors.New("每批需要 1 至 500 个链接")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	out := batch.OutDir
 	if !actor.Can("settings.manage") {
 		if out != "" && out != a.OutDir {
 			return 0, 0, errAccessDenied
@@ -255,30 +280,48 @@ func (a *application) add(actor identityPrincipal, raw []string, out string, res
 	if options.TimeoutSeconds == 0 {
 		options = download.DefaultOptions()
 	}
-	if resolution != nil {
-		options.MaxResolution = *resolution
+	if batch.Resolution != nil {
+		options.MaxResolution = *batch.Resolution
 	}
-	if format != "" {
-		options.OutputFormat = format
+	if batch.Format != "" {
+		options.OutputFormat = batch.Format
+	}
+	if batch.Extras != nil {
+		options.Extras = *batch.Extras
 	}
 	if err := options.Validate(); err != nil {
 		return 0, 0, err
 	}
 	// Only active entries suppress submissions. Finished entries must be revalidated by the engine.
-	seen := map[string]bool{}
+	type target struct {
+		url   string
+		index int
+	}
+	seen := map[target]bool{}
+	profile := options.Profile()
 	for _, j := range a.Jobs {
-		if j.OwnerID == actor.ID && j.OutDir == out && j.Options.Profile() == options.Profile() && (j.Status == "queued" || j.Status == "running") {
-			seen[j.URL] = true
+		if j.OwnerID == actor.ID && j.OutDir == out && j.Options.Profile() == profile && (j.Status == "queued" || j.Status == "running" || j.Status == "paused") {
+			seen[target{j.URL, j.PlaylistIndex}] = true
 		}
 	}
 	var pending []job
 	skipped := 0
-	for _, s := range raw {
-		u, err := download.NormalizeURL(s)
+	for _, item := range items {
+		index := 0
+		if batch.Numbered {
+			if item.Index < 1 || item.Index > download.MaxPlaylistIndex {
+				return 0, 0, errors.New("列表序号无效")
+			}
+			index = item.Index
+		}
+		if len(item.Title) > 1024 {
+			return 0, 0, errors.New("预览标题过长")
+		}
+		u, err := download.NormalizeURL(item.URL)
 		if err != nil {
 			return 0, 0, err
 		}
-		key := u
+		key := target{u, index}
 		if seen[key] {
 			skipped++
 			continue
@@ -289,7 +332,11 @@ func (a *application) add(actor identityPrincipal, raw []string, out string, res
 			return 0, 0, err
 		}
 		id := hex.EncodeToString(idBytes[:])
-		pending = append(pending, job{OwnerID: actor.ID, ID: id, URL: u, OutDir: out, Status: "queued", Options: options, Created: time.Now().Format(time.RFC3339), Log: filepath.Join(a.root, "logs", id+".log")})
+		pending = append(pending, job{
+			OwnerID: actor.ID, ID: id, URL: u, OutDir: out, Status: "queued", Options: options,
+			Title: strings.TrimSpace(item.Title), PlaylistIndex: index,
+			Created: time.Now().Format(time.RFC3339), Log: filepath.Join(a.root, "logs", id+".log"),
+		})
 	}
 	previous := a.state
 	a.Jobs = append(a.Jobs, pending...)
@@ -317,40 +364,80 @@ func (j *job) visibleTo(actor identityPrincipal) bool {
 }
 
 func (a *application) action(actor identityPrincipal, id, action string) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	index := slices.IndexFunc(a.Jobs, func(j job) bool { return j.ID == id })
-	if index < 0 || !a.Jobs[index].visibleTo(actor) {
-		return os.ErrNotExist
-	}
-	j := &a.Jobs[index]
-	if !actor.Can("jobs.control") || (j.OwnerID != actor.ID && !actor.Can("jobs.controlAll")) {
-		return errAccessDenied
-	}
-	if action == "delete" {
-		previous := a.Jobs
-		a.Jobs = slices.Delete(slices.Clone(previous), index, index+1)
-		if err := a.save(); err != nil {
-			a.Jobs = previous
-			a.logger.Printf("保存任务删除失败: %v", err)
-			return errors.New("无法保存队列，请检查数据目录后重试")
-		}
-		// The worker still occupies its slot until it finishes shutting down.
-		if cancel := a.active[id]; cancel != nil {
-			cancel()
-		}
-		a.notify()
-		return nil
+	return a.actions(actor, []string{id}, action)
+}
+
+// Apply a selection to a private copy. No worker is interrupted until every
+// selected job has passed authorization, validation and one durable save.
+func (a *application) actions(actor identityPrincipal, ids []string, action string) error {
+	if len(ids) == 0 || len(ids) > download.BatchLimit {
+		return errors.New("每次请选择 1 至 500 个任务")
 	}
 	if action == "ai-retry" && !actor.Can("jobs.ai") {
 		return errAccessDenied
 	}
-	if a.mediaRoot != nil && (action == "retry" || action == "ai-retry") {
+	if action == "ai-retry" && len(ids) != 1 {
+		return errors.New("AI 辅助下载每次仅支持一个任务")
+	}
+	selected := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id == "" || selected[id] {
+			return errors.New("任务编号无效或重复")
+		}
+		selected[id] = true
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	next := slices.Clone(a.Jobs)
+	found := 0
+	for i := range next {
+		j := &next[i]
+		if !selected[j.ID] {
+			continue
+		}
+		if !j.visibleTo(actor) {
+			return os.ErrNotExist
+		}
+		if !actor.Can("jobs.control") || (j.OwnerID != actor.ID && !actor.Can("jobs.controlAll")) {
+			return errAccessDenied
+		}
+		found++
+		if action != "delete" {
+			if err := a.transition(j, action); err != nil {
+				return err
+			}
+		}
+	}
+	if found != len(ids) {
+		return os.ErrNotExist
+	}
+	if action == "delete" {
+		next = slices.DeleteFunc(next, func(j job) bool { return selected[j.ID] })
+	}
+	previous := a.Jobs
+	a.Jobs = next
+	if err := a.save(); err != nil {
+		a.Jobs = previous
+		a.logger.Printf("保存队列操作失败: %v", err)
+		return errors.New("无法保存队列，请检查数据目录后重试")
+	}
+	if action == "cancel" || action == "delete" || action == "pause" {
+		for _, id := range ids {
+			if cancel := a.active[id]; cancel != nil {
+				cancel()
+			}
+		}
+	}
+	a.notify()
+	return nil
+}
+
+func (a *application) transition(j *job, action string) error {
+	if a.mediaRoot != nil && (action == "retry" || action == "ai-retry" || action == "resume") {
 		if _, err := a.outputDirectory(j.OutDir); err != nil {
 			return fmt.Errorf("原保存目录不可用，请使用当前保存目录重新提交链接: %w", err)
 		}
 	}
-	previous := *j
 	switch action {
 	case "retry":
 		if j.Status != "failed" && j.Status != "canceled" {
@@ -377,25 +464,25 @@ func (a *application) action(actor identityPrincipal, id, action string) error {
 		}
 		j.AIRetry = &assistedRetry{Config: a.Preferences.AI}
 		j.Status, j.Message, j.AINote = "queued", "等待 AI 辅助下载", ""
-	case "cancel":
-		if cancel := a.active[id]; cancel != nil {
-			cancel()
-			return nil
+	case "pause":
+		if j.Status != "queued" && j.Status != "running" {
+			return errors.New("只能暂停等待中或下载中的任务")
 		}
-		if j.Status != "queued" {
+		j.Status, j.Message = "paused", "已暂停"
+	case "resume":
+		if j.Status != "paused" {
+			return errors.New("只能恢复已暂停的任务")
+		}
+		j.Status, j.Message = "queued", "等待恢复下载"
+	case "cancel":
+		if j.Status != "queued" && j.Status != "running" && j.Status != "paused" {
 			return errors.New("该任务已经结束")
 		}
-		j.Status = "canceled"
-		j.Message = "已取消"
+		j.Status, j.Message = "canceled", "已取消，可重试"
 		j.AIRetry = nil
 	default:
 		return errors.New("未知的任务操作")
 	}
-	if err := a.save(); err != nil {
-		*j = previous
-		return err
-	}
-	a.notify()
 	return nil
 }
 
@@ -498,7 +585,7 @@ func (a *application) loop() {
 	a.refreshTools()
 	for a.ctx.Err() == nil {
 		a.mu.Lock()
-		if a.maintenanceQueued && len(a.active) == 0 {
+		if a.maintenanceQueued && !a.previewing && len(a.active) == 0 {
 			a.updating = true
 			a.maintenanceQueued = false
 			a.maintenance = "正在检查并更新组件"
@@ -510,7 +597,8 @@ func (a *application) loop() {
 		var next job
 		if !a.Paused && !a.maintenanceQueued && len(a.active) < a.Preferences.Concurrency {
 			for i := range a.Jobs {
-				if a.Jobs[i].Status == "queued" {
+				// A rapid resume may be queued while its previous process is still stopping.
+				if a.Jobs[i].Status == "queued" && a.active[a.Jobs[i].ID] == nil {
 					a.Jobs[i].Status = "running"
 					a.Jobs[i].Message = "检查工具和缓存"
 					next = a.Jobs[i]
@@ -572,6 +660,7 @@ func (t *tailWriter) Write(b []byte) (int, error) {
 }
 
 func (a *application) runJob(ctx context.Context, j job) {
+	j.Options.ExportIndex = j.PlaylistIndex
 	f, err := os.OpenFile(j.Log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	var result download.Result
 	var planErr error
@@ -580,7 +669,7 @@ func (a *application) runJob(ctx context.Context, j job) {
 		progress := func(msg string) {
 			a.mu.Lock()
 			defer a.mu.Unlock()
-			if current := a.find(j.ID); current != nil {
+			if current := a.find(j.ID); current != nil && current.Status == "running" {
 				current.Message = msg
 			}
 		}
@@ -609,7 +698,7 @@ func (a *application) runJob(ctx context.Context, j job) {
 				result, err = a.engine.RunWithTitle(ctx, j.URL, j.OutDir, paths, f, progress, func(title string) {
 					a.mu.Lock()
 					defer a.mu.Unlock()
-					if current := a.find(j.ID); current != nil {
+					if current := a.find(j.ID); current != nil && current.Status == "running" {
 						current.Title = title
 					}
 				}, j.Options)
@@ -629,7 +718,7 @@ func (a *application) runJob(ctx context.Context, j job) {
 		diagnosed := download.ReadFailure(j.Log, err)
 		failure = &diagnosed
 	}
-	if a.ctx.Err() == nil && planErr == nil {
+	if ctx.Err() == nil && planErr == nil {
 		a.refreshTools()
 	}
 	a.mu.Lock()
@@ -637,7 +726,8 @@ func (a *application) runJob(ctx context.Context, j job) {
 	defer a.mu.Unlock()
 	delete(a.active, j.ID)
 	current := a.find(j.ID)
-	if current == nil {
+	if current == nil || (current.Status != "running" && err != nil) {
+		// Pause, cancel or requeue was persisted while the old worker stopped.
 		return
 	}
 	switch {

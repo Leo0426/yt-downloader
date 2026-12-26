@@ -106,9 +106,7 @@ func firstEntry(metadata json.RawMessage) (json.RawMessage, error) {
 }
 
 func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
-	var selected struct {
-		Format string `json:"format_id"`
-	}
+	var selected sourceDetails
 	if err := json.Unmarshal(info, &selected); err != nil {
 		return "", err
 	}
@@ -119,6 +117,26 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 		return "", err
 	}
 	args := append(j.args(), "--continue", "--part", "--no-quiet", "--progress", "--newline", "--progress-delta", "1", "--no-simulate", "--merge-output-format", "mkv", "-o", filepath.Join(strings.ReplaceAll(dir, "%", "%%"), prefix+".%(ext)s"), "--print-to-file", "after_move:filepath", strings.ReplaceAll(pathfile, "%", "%%"), "--load-info-json", "-")
+	var extra attachments
+	languages, err := j.options.selectSubtitles(selected.subtitleSources)
+	if err != nil {
+		return "", err
+	}
+	if len(languages) > 0 {
+		args = append(args, "--write-subs", "--sub-langs", strings.Join(languages, ","), "--sub-format", "srt/vtt/ass/best", "--convert-subs", "srt")
+		if j.options.AutoSubtitles {
+			args = append(args, "--write-auto-subs")
+		}
+		for _, lang := range languages {
+			extra.tracks = append(extra.tracks, subtitleTrack{filepath.Join(dir, prefix+"."+lang+".srt"), lang})
+		}
+	}
+	if j.options.Metadata {
+		extra.metadata, err = writeMetadata(dir, m, selected)
+		if err != nil {
+			return "", err
+		}
+	}
 	j.stage("下载媒体（自动续传）")
 	w := &progressLog{out: j.log, notify: j.progress}
 	if err := j.command(j.tools.YTDLP, args, bytes.NewReader(info), w, w); err != nil {
@@ -153,7 +171,12 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 		}
 		return "", errors.New("下载文件的时长不完整，重试将重新获取媒体")
 	}
-	return j.convert(path, dir, probe)
+	for _, track := range extra.tracks {
+		if st, err := os.Lstat(track.path); err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
+			return "", fmt.Errorf("未能下载字幕 %s", track.language)
+		}
+	}
+	return j.convert(path, dir, probe, extra)
 }
 
 type stream struct {

@@ -70,7 +70,7 @@ func (j *job) reuse(m media) (Result, bool, error) {
 		return Result{}, false, err
 	}
 	// Only YouTube has stable IDs across all sources in legacy filenames.
-	if j.outputRoot != nil || j.options.Profile() != "" || j.tools.FFprobe == "" || !strings.EqualFold(m.Extractor, "youtube") {
+	if j.outputRoot != nil || j.options.ExportIndex != 0 || j.options.Profile() != "" || j.tools.FFprobe == "" || !strings.EqualFold(m.Extractor, "youtube") {
 		return Result{}, false, nil
 	}
 	files, err := os.ReadDir(j.out)
@@ -101,7 +101,7 @@ func (j *job) reuse(m media) (Result, bool, error) {
 				if err = os.MkdirAll(stage, 0700); err != nil {
 					return Result{}, false, err
 				}
-				source, err = j.convert(path, stage, info)
+				source, err = j.convert(path, stage, info, attachments{})
 				if err != nil {
 					return Result{}, false, err
 				}
@@ -185,6 +185,9 @@ func (j *job) publish(m media, rec record) (string, error) {
 			return "", err
 		}
 		defer dir.Close()
+	}
+	if j.options.ExportIndex > 0 {
+		rec.Name = fmt.Sprintf("%04d - %s", j.options.ExportIndex, rec.Name)
 	}
 	var tmp string
 	defer func() {

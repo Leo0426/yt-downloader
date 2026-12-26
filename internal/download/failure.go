@@ -41,6 +41,7 @@ var diagnosticMarkers = []struct {
 	{"dns_error", []string{"name resolution", "name or service not known", "no such host", "getaddrinfo failed", "nodename nor servname provided"}},
 	{"format_unavailable", []string{"requested format is not available", "no video formats found"}},
 	{"unsupported_source", []string{"unsupported url", "no video could be found"}},
+	{"missing_subtitles", []string{"来源没有所选字幕语言", "未能下载字幕", "输出文件缺少字幕轨道", "unable to download video subtitles"}},
 	{"missing_audio", []string{"这个来源没有可用的音轨"}},
 	{"missing_video", []string{"这个来源没有视频轨道"}},
 	{"incomplete_media", []string{"下载文件的时长不完整", "下载文件不完整"}},
@@ -79,6 +80,8 @@ func Diagnose(text string) Failure {
 func explainFailure(text string, signals []string) Failure {
 	has := func(signal string) bool { return slices.Contains(signals, signal) }
 	switch {
+	case has("missing_subtitles"):
+		return Failure{Summary: "未能获取所选字幕", Advice: "预览单条链接查看可用语言，修改字幕选项或关闭字幕后重新提交。"}
 	case has("missing_video"):
 		return Failure{Summary: "来源没有视频轨道", Advice: "把输出格式改为 M4A 或 MP3，再重新提交该地址。"}
 	case has("missing_audio"):

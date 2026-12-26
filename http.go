@@ -24,7 +24,10 @@ var businessPermissions = map[string]string{
 	"GET /api/log":              "jobs.logs",
 	"GET /api/file":             "jobs.files",
 	"HEAD /api/file":            "jobs.files",
+	"POST /api/preview":         "jobs.create",
 	"POST /api/jobs":            "jobs.create",
+	"POST /api/pause":           "jobs.control",
+	"POST /api/resume":          "jobs.control",
 	"POST /api/retry":           "jobs.control",
 	"POST /api/cancel":          "jobs.control",
 	"POST /api/delete":          "jobs.control",
@@ -154,14 +157,13 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 			return
 		}
 		var input struct {
-			URLs        []string       `json:"urls"`
-			OutDir      string         `json:"outDir"`
+			jobBatch
+			IDs         []string       `json:"ids"`
+			Start       int            `json:"start"`
 			ID          string         `json:"id"`
 			Preferences *preferences   `json:"preferences"`
 			AI          *assist.Config `json:"ai"`
 			AIKey       *string        `json:"aiKey"`
-			Resolution  *int           `json:"resolution"`
-			Format      string         `json:"format"`
 			Paused      *bool          `json:"paused"`
 		}
 		// Resolve the current user and permissions after receiving a mutation body.
@@ -201,6 +203,11 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 			return
 		}
 		if decodeErr != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(decodeErr, &tooLarge) {
+				fail(413, "提交内容超过 1 MiB，请减少选中条目后分批加入")
+				return
+			}
 			fail(400, "无法读取请求内容")
 			return
 		}
@@ -252,15 +259,30 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 			}
 		}
 		switch r.URL.Path {
+		case "/api/preview":
+			preview, previewErr := a.preview(r.Context(), input.URLs, input.Start)
+			if previewErr != nil {
+				fail(400, previewErr.Error())
+				return
+			}
+			json.NewEncoder(w).Encode(preview)
+			return
 		case "/api/jobs":
 			var added, skipped int
-			added, skipped, err = a.add(actor, input.URLs, input.OutDir, input.Resolution, input.Format)
+			added, skipped, err = a.addBatch(actor, input.jobBatch)
 			if err == nil {
 				json.NewEncoder(w).Encode(map[string]int{"added": added, "skipped": skipped})
 				return
 			}
-		case "/api/retry", "/api/ai-retry", "/api/cancel", "/api/delete":
-			err = a.action(actor, input.ID, strings.TrimPrefix(r.URL.Path, "/api/"))
+		case "/api/retry", "/api/ai-retry", "/api/cancel", "/api/delete", "/api/pause", "/api/resume":
+			action := strings.TrimPrefix(r.URL.Path, "/api/")
+			if input.IDs == nil {
+				err = a.action(actor, input.ID, action)
+			} else if input.ID != "" {
+				err = errors.New("请仅提供一组任务编号")
+			} else {
+				err = a.actions(actor, input.IDs, action)
+			}
 		case "/api/cache/clear":
 			err = a.clearCache()
 		case "/api/ai/models":

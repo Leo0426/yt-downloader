@@ -304,3 +304,67 @@ dialog::backdrop { background: rgb(15 12 10 / 52%); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Preview and multi-select share the controls and palette of the queue. */
+.link-tools, .extra-controls, .preview-tools, #preview-pagination, #selection-tools, .language-group {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.section-title { flex-wrap: wrap; gap: 6px; }
+.link-tools { gap: 5px; }
+#batch-options-home { padding: 0 24px; }
+#batch-options { border-top: 1px solid var(--line); padding: 10px 0; font-size: 12px; }
+#batch-options summary { cursor: pointer; color: var(--muted); font-weight: 560; }
+#batch-summary { margin-left: 12px; color: var(--accent); overflow-wrap: anywhere; font-weight: 480; }
+.extra-controls { gap: 10px 16px; padding-top: 10px; }
+.extra-controls label, .preview-tools label, #selection-tools label { display: inline-flex; align-items: center; gap: 6px; }
+.extra-controls :is(input[type=text],select), #preview-search {
+  min-width: 0; padding: 6px 9px; font-size: 12px; border-radius: 7px; color: var(--ink);
+  background: var(--surface-subtle); border: 1px solid var(--line);
+}
+#batch-subtitles { width: 155px; }
+#subtitle-help { margin-top: 7px; font-size: 12px; }
+#preview-dialog input[type=checkbox], .extra-controls input[type=checkbox], .tasks input[type=checkbox] {
+  margin: 0; width: 16px; height: 16px; flex: none; accent-color: var(--accent-button); cursor: pointer;
+}
+#preview-heading, #preview-status, .job-subs { overflow-wrap: anywhere; }
+#preview-heading { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#preview-status { margin: 6px 0 12px; }
+.preview-tools { justify-content: space-between; font-size: 13px; }
+#preview-search { width: 48%; }
+#preview-items { margin: 9px 0; max-height: 37dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; }
+#preview-items:not(:has(.preview-item:not([hidden])))::before { content: '没有匹配的条目'; display: block; padding: 15px; color: var(--muted); }
+.preview-item { display: grid; grid-template-columns: auto auto minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 11px; cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
+.preview-item + .preview-item { border-top: 1px solid var(--line); }
+.preview-item:hover { background: var(--surface-subtle); }
+.preview-item:has(:checked), #preview-languages [aria-pressed=true] { background: var(--tint); color: var(--accent); }
+.item-number, .item-duration { font: 12px var(--mono); color: var(--muted); }
+#preview-languages { max-height: 18dvh; overflow-y: auto; }
+.language-group { gap: 6px; padding: 4px 0 8px; }
+#preview-dialog .dialog-actions { flex-wrap: wrap; gap: 8px; }
+#preview-format { margin-right: auto; }
+#toggle-selection { margin-left: auto; }
+#selection-tools { padding: 10px 20px; background: var(--surface-subtle); border-top: 1px solid var(--line); font-size: 12px; }
+#selection-count { color: var(--muted); margin-right: auto; }
+[data-bulk=delete] { color: var(--danger); }
+.job-row:has(.select-job:checked) { background: var(--tint); }
+.status-badge.paused { color: var(--notice-ink); background: var(--notice-bg); }
+@media (max-width: 700px) {
+  #batch-options-home { padding-inline: 15px; }
+  .list-toolbar { flex-wrap: wrap; gap: 8px; }
+  #selection-tools { padding-inline: 13px; }
+}
+@media (max-width: 490px) {
+  .list-toolbar .search-box { max-width: none; width: 100%; order: 3; }
+  .composer-hero .quiet { padding-inline: 7px; }
+  #preview-dialog { padding: 15px; }
+  #preview-format { width: 100%; }
+  .job-output { flex-wrap: wrap; }
+  .job-subs { max-width: 100px; }
+}
+@media (max-width: 390px) {
+  .link-tools .icon { display: none; }
+  .section-title h2 { font-size: 16px; }
+  .section-title .section-symbol { display: none; }
+}
+#preview-number-label { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 10px 0; }
+#preview-feedback { margin-top: 8px; color: var(--ok); font-size: 13px; }
