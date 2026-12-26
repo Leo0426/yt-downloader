@@ -15,7 +15,9 @@ import (
 
 const videoSelector = "bv[protocol=https]+ba[protocol=https]/b[protocol=https]/bv+ba/b/bv"
 
-func (j *job) args() []string {
+func (j *job) args() []string { return j.sourceArgs("") }
+
+func (j *job) sourceArgs(audio string) []string {
 	format := videoSelector
 	if j.options.AudioOnly() {
 		format = "ba/b/ba*"
@@ -23,6 +25,9 @@ func (j *job) args() []string {
 	if j.options.RecoveryStrategy == "combined" {
 		// In yt-dlp, b selects a single format containing both video and audio.
 		format = "b[protocol=https]/b/" + format
+	}
+	if audio != "" {
+		format = j.options.languageSelector(audio)
 	}
 	timeout, retries := j.options.TimeoutSeconds, j.options.Retries
 	if j.options.RecoveryStrategy == "network" {
@@ -118,14 +123,22 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 			return "", err
 		}
 	}
-	prefix := "source-" + digest(selected.Format)[:16]
+	audio, err := j.options.sourceAudio(selected.Formats)
+	if err != nil {
+		return "", err
+	}
+	formatKey := selected.Format
+	if audio != "" {
+		formatKey += " audio=" + audio
+	}
+	prefix := "source-" + digest(formatKey)[:16]
 	// Pipe freshly resolved metadata directly to yt-dlp; signed URLs need not live on disk.
 	pathfile := filepath.Join(dir, "downloaded-path")
 	if err := os.Remove(pathfile); err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
-	args := append(j.args(), "--continue", "--part", "--no-quiet", "--progress", "--newline", "--progress-delta", "1", "--no-simulate", "--merge-output-format", "mkv", "-o", filepath.Join(strings.ReplaceAll(dir, "%", "%%"), prefix+".%(ext)s"), "--print-to-file", "after_move:filepath", strings.ReplaceAll(pathfile, "%", "%%"), "--load-info-json", "-")
-	var extra attachments
+	args := append(j.sourceArgs(audio), "--continue", "--part", "--no-quiet", "--progress", "--newline", "--progress-delta", "1", "--no-simulate", "--merge-output-format", "mkv", "-o", filepath.Join(strings.ReplaceAll(dir, "%", "%%"), prefix+".%(ext)s"), "--print-to-file", "after_move:filepath", strings.ReplaceAll(pathfile, "%", "%%"), "--load-info-json", "-")
+	extra := attachments{sourceAudio: audio}
 	languages, err := j.options.selectSubtitles(selected.subtitleSources)
 	if err != nil {
 		return "", err
@@ -215,6 +228,9 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 }
 
 type stream struct {
+	Tags struct {
+		Language string `json:"language"`
+	} `json:"tags"`
 	Codec       string `json:"codec_name"`
 	Type        string `json:"codec_type"`
 	Packets     string `json:"nb_read_packets"`
@@ -261,7 +277,7 @@ func (j *job) inspect(path string, deep bool) (mediaInfo, error) {
 	if deep {
 		args = append(args, "-count_packets")
 	}
-	args = append(args, "-show_entries", "format=format_name,duration:stream=codec_type,codec_name,nb_read_packets,width,height,pix_fmt:stream_disposition=attached_pic", "-of", "json", "-i", path)
+	args = append(args, "-show_entries", "format=format_name,duration:stream=codec_type,codec_name,nb_read_packets,width,height,pix_fmt:stream_tags=language:stream_disposition=attached_pic", "-of", "json", "-i", path)
 	var out, stderr bytes.Buffer
 	var p mediaInfo
 	if err := j.command(j.tools.FFprobe, args, nil, &out, io.MultiWriter(j.log, &stderr)); err != nil {

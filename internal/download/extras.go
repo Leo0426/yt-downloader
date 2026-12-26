@@ -17,6 +17,7 @@ import (
 
 // Extras are output preferences, never raw extractor or encoder flags.
 type Extras struct {
+	AudioLanguage     string `json:"audioLanguage,omitempty"`
 	SubtitleLanguages string `json:"subtitleLanguages,omitempty"`
 	AutoSubtitles     bool   `json:"autoSubtitles,omitempty"`
 	Metadata          bool   `json:"metadata,omitempty"`
@@ -30,6 +31,9 @@ func validLanguage(code string) bool {
 }
 
 func (o Extras) validate() error {
+	if o.AudioLanguage != "" && !validAudioLanguage(o.AudioLanguage) {
+		return errors.New("请指定一种音轨语言，例如 zh 或 en-US")
+	}
 	switch o.AudioBitrate {
 	case 0, 96, 128, 192, 256, 320:
 	default:
@@ -113,6 +117,7 @@ type chapter struct {
 }
 
 type sourceDetails struct {
+	Formats []sourceFormat `json:"formats"`
 	subtitleSources
 	Format   string    `json:"format_id"`
 	Artist   string    `json:"artist"`
@@ -123,8 +128,9 @@ type sourceDetails struct {
 
 type subtitleTrack struct{ path, language string }
 type attachments struct {
-	tracks   []subtitleTrack
-	metadata string
+	sourceAudio string
+	tracks      []subtitleTrack
+	metadata    string
 }
 
 // Only publish the title, author and chapter markers. In particular, don't

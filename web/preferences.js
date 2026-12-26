@@ -1,6 +1,6 @@
 'use strict';
 
-const settingsFields = ['out-dir', 'output-format', 'subtitles', 'auto-subs', 'metadata', 'bitrate', 'resolution', 'concurrency', 'compatible', 'timeout', 'retries', 'limit', 'ai-protocol', 'ai-base-url', 'ai-model', 'ai-key', 'theme', 'glass'];
+const settingsFields = ['out-dir', 'output-format', 'audio-language', 'subtitles', 'auto-subs', 'metadata', 'bitrate', 'resolution', 'concurrency', 'compatible', 'timeout', 'retries', 'limit', 'ai-protocol', 'ai-base-url', 'ai-model', 'ai-key', 'theme', 'glass'];
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
 let settingsDirty = false;
 let settingsSaving = false;
@@ -64,6 +64,7 @@ function readSettings() {
       ai: readAISettings(),
       download: {
         format: byId('output-format').value,
+        audioLanguage: languageInput('audio-language'),
         subtitleLanguages: languageInput('subtitles'),
         autoSubtitles: byId('auto-subs').checked,
         metadata: byId('metadata').checked,
@@ -89,6 +90,7 @@ function fillSettings(config) {
   byId('glass').checked = glass;
   byId('output-format').value = download.format || 'mp4';
   byId('resolution').value = download.maxResolution;
+  byId('audio-language').value = download.audioLanguage || '';
   byId('subtitles').value = download.subtitleLanguages || '';
   byId('auto-subs').checked = !!download.autoSubtitles;
   byId('metadata').checked = !!download.metadata;
@@ -341,6 +343,10 @@ function validLanguages(value) {
     codes.every(code => code !== 'all' && /^[a-z]{2,3}(-[a-z0-9]{1,8}){0,3}$/.test(code));
 }
 
+function validAudioLanguage(code) {
+  return validLanguages(code) && (!code || (!code.includes(',') && !/^(und|zxx|mul)(-|$)/i.test(code)));
+}
+
 function validationError(config) {
   const prefs = config?.preferences;
   const d = prefs?.download;
@@ -350,6 +356,7 @@ function validationError(config) {
   if (!['mp4', 'mkv', 'm4a', 'mp3'].includes(d?.format ?? 'mp4')) return '输出格式无效。';
   if (!between(prefs.concurrency ?? 2, 1, 6)) return '同时下载的任务数需要在 1 到 6 之间。';
   if (![0, 480, 720, 1080, 1440, 2160].includes(d?.maxResolution) || typeof d?.compatibleMP4 !== 'boolean') return '画质配置无效。';
+  if (!validAudioLanguage(d.audioLanguage)) return '请填写一种音轨语言代码，或留空使用来源默认音轨。';
   if (!validLanguages(d.subtitleLanguages)) return '请输入最多 3 个不同的字幕语言代码，例如 zh-Hans,en。';
   if (![0, 96, 128, 192, 256, 320].includes(d.audioBitrate ?? 0)) return '音频码率无效。';
   if (['autoSubtitles', 'metadata'].some(k => d[k] !== undefined && typeof d[k] !== 'boolean')) return '字幕或媒体信息设置无效。';

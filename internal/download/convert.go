@@ -11,6 +11,10 @@ import (
 )
 
 func (j *job) convert(path, dir string, input mediaInfo, extra attachments) (string, error) {
+	audioSpec, audio, err := j.options.audioTrack(input, extra.sourceAudio)
+	if err != nil {
+		return "", err
+	}
 	format := j.options.Format()
 	dst := filepath.Join(dir, "prepared"+j.extension())
 	base := []string{"-nostdin", "-hide_banner", "-y", "-v", "warning"}
@@ -39,12 +43,16 @@ func (j *job) convert(path, dir string, input mediaInfo, extra attachments) (str
 			}
 		}
 		if j.options.AudioOnly() {
-			args = append(args, "-map", "0:a:0", "-vn")
+			args = append(args, "-map", audioSpec, "-vn")
 		} else {
-			args = append(args, "-map", "0:V:0", "-map", "0:a:0?")
+			args = append(args, "-map", "0:V:0", "-map", audioSpec)
 			args = append(args, j.videoEncoding(input.track("video"), transcode)...)
 		}
-		args = append(args, j.audioEncoding(input.codec("audio"), transcode)...)
+		args = append(args, j.audioEncoding(audio.Codec, transcode)...)
+		if j.options.AudioLanguage != "" {
+			base, _, _ := strings.Cut(audioCode(j.options.AudioLanguage), "-")
+			args = append(args, "-metadata:s:a:0", "language="+base)
+		}
 		if format == "mp4" || format == "m4a" {
 			args = append(args, "-movflags", "+faststart")
 		}
@@ -53,7 +61,7 @@ func (j *job) convert(path, dir string, input mediaInfo, extra attachments) (str
 	j.stage("封装并校验 " + strings.ToUpper(format))
 	var log stderrTail
 	diagnostics := io.MultiWriter(j.log, &log)
-	err := j.command(j.tools.FFmpeg, outputArgs(false), nil, diagnostics, diagnostics)
+	err = j.command(j.tools.FFmpeg, outputArgs(false), nil, diagnostics, diagnostics)
 	if err != nil && j.ctx.Err() == nil && !j.options.AudioOnly() && incompatibleMux(string(log)) {
 		j.stage("容器无法直接封装源编码，改用 H.264 与 AAC")
 		err = j.command(j.tools.FFmpeg, outputArgs(true), nil, j.log, j.log)

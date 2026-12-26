@@ -44,6 +44,7 @@ var diagnosticMarkers = []struct {
 	{"invalid_clip", []string{"截取起点超出媒体时长", "截取时长校验失败"}},
 	{"empty_captions", []string{"所选时段没有字幕内容"}},
 	{"missing_subtitles", []string{"字幕时间码无效", "来源没有所选字幕语言", "未能下载字幕", "输出文件缺少字幕轨道", "unable to download video subtitles"}},
+	{"missing_language", []string{"来源没有所选音轨语言"}},
 	{"missing_audio", []string{"这个来源没有可用的音轨"}},
 	{"missing_video", []string{"这个来源没有视频轨道"}},
 	{"incomplete_media", []string{"下载文件的时长不完整", "下载文件不完整"}},
@@ -90,6 +91,8 @@ func explainFailure(text string, signals []string) Failure {
 		return Failure{Summary: "未能获取所选字幕", Advice: "预览单条链接查看可用语言，修改字幕选项或关闭字幕后重新提交。"}
 	case has("missing_video"):
 		return Failure{Summary: "来源没有视频轨道", Advice: "把输出格式改为 M4A 或 MP3，再重新提交该地址。"}
+	case has("missing_language"):
+		return Failure{Summary: "未找到匹配的音轨语言", Advice: "在预览中查看可选音轨，或留空使用来源默认音轨。部分文件没有语言标签。"}
 	case has("missing_audio"):
 		return Failure{Summary: "来源没有可用的音轨", Advice: "改用 MP4 或 MKV 下载画面，或检查嗅探列表是否有单独的音频地址。"}
 	case has("drm_protected"):

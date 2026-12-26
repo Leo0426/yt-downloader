@@ -137,6 +137,9 @@ func (o Options) Profile() string {
 	if o.Active() {
 		profile += " clip=" + o.label()
 	}
+	if o.AudioLanguage != "" && !o.SubtitlesOnly() {
+		profile += " audio=" + strings.ToLower(o.AudioLanguage)
+	}
 	if o.Metadata && !o.SubtitlesOnly() {
 		profile += " tags"
 	}
@@ -170,6 +173,9 @@ func (j *job) filename(m media) string {
 	}
 	if j.options.AudioOnly() && j.options.AudioBitrate != 0 {
 		suffix += " (" + strconv.Itoa(j.options.AudioBitrate) + "k)"
+	}
+	if j.options.AudioLanguage != "" && !j.options.SubtitlesOnly() {
+		suffix += " (audio " + strings.ToLower(j.options.AudioLanguage) + ")"
 	}
 	if j.options.Active() {
 		suffix += " (" + j.options.label() + ")"

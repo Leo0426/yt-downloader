@@ -322,7 +322,8 @@ dialog::backdrop { background: rgb(15 12 10 / 52%); }
   background: var(--surface-subtle); border: 1px solid var(--line);
 }
 #batch-subtitles { width: 155px; }
-#subtitle-help { margin-top: 7px; font-size: 12px; }
+#batch-audio-language { width: 100px; }
+#batch-audio-help, #subtitle-help { margin-top: 7px; font-size: 12px; }
 #preview-dialog input[type=checkbox], .extra-controls input[type=checkbox], .tasks input[type=checkbox] {
   margin: 0; width: 16px; height: 16px; flex: none; accent-color: var(--accent-button); cursor: pointer;
 }
@@ -336,9 +337,9 @@ dialog::backdrop { background: rgb(15 12 10 / 52%); }
 .preview-item { display: grid; grid-template-columns: auto auto minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 11px; cursor: pointer; font-size: 13px; overflow-wrap: anywhere; }
 .preview-item + .preview-item { border-top: 1px solid var(--line); }
 .preview-item:hover { background: var(--surface-subtle); }
-.preview-item:has(:checked), #preview-languages [aria-pressed=true] { background: var(--tint); color: var(--accent); }
+.preview-item:has(:checked), :is(#preview-audio, #preview-languages) [aria-pressed=true] { background: var(--tint); color: var(--accent); }
 .item-number, .item-duration { font: 12px var(--mono); color: var(--muted); }
-#preview-languages { max-height: 18dvh; overflow-y: auto; }
+#preview-audio, #preview-languages { max-height: 18dvh; overflow-y: auto; }
 .language-group { gap: 6px; padding: 4px 0 8px; }
 #preview-dialog .dialog-actions { flex-wrap: wrap; gap: 8px; }
 #preview-format { margin-right: auto; }
@@ -358,7 +359,7 @@ dialog::backdrop { background: rgb(15 12 10 / 52%); }
   .composer-hero .quiet { padding-inline: 7px; }
   #preview-dialog { padding: 15px; }
   #preview-format { width: 100%; }
-  .job-output { flex-wrap: wrap; }
+  .job-output { flex-wrap: wrap; max-width: 130px; }
   .job-subs { max-width: 100px; }
 }
 @media (max-width: 390px) {

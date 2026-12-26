@@ -25,15 +25,16 @@ type PreviewChapter struct {
 }
 
 type Preview struct {
-	Chapters    []PreviewChapter `json:"chapters,omitempty"`
-	Collection  bool             `json:"collection"`
-	Title       string           `json:"title"`
-	Items       []PreviewItem    `json:"items"`
-	Skipped     int              `json:"skipped"`
-	More        bool             `json:"more"`
-	Subtitles   []string         `json:"subtitles,omitempty"`
-	Automatic   []string         `json:"automatic,omitempty"`
-	Resolutions []int            `json:"resolutions,omitempty"`
+	AudioLanguages []string         `json:"audioLanguages,omitempty"`
+	Chapters       []PreviewChapter `json:"chapters,omitempty"`
+	Collection     bool             `json:"collection"`
+	Title          string           `json:"title"`
+	Items          []PreviewItem    `json:"items"`
+	Skipped        int              `json:"skipped"`
+	More           bool             `json:"more"`
+	Subtitles      []string         `json:"subtitles,omitempty"`
+	Automatic      []string         `json:"automatic,omitempty"`
+	Resolutions    []int            `json:"resolutions,omitempty"`
 }
 
 type PreviewItem struct {
@@ -114,8 +115,8 @@ func parsePreview(data []byte, source string, start int) (Preview, error) {
 		previewEntry
 		Entries []*previewEntry `json:"entries"`
 		subtitleSources
-		Chapters []chapter                     `json:"chapters"`
-		Formats  []struct{ Width, Height int } `json:"formats"`
+		Chapters []chapter      `json:"chapters"`
+		Formats  []sourceFormat `json:"formats"`
 	}
 	if json.Unmarshal(data, &doc) != nil || (doc.Entries == nil && doc.Title == "" && doc.URL == "" && doc.Webpage == "") {
 		return Preview{}, errors.New("无法读取预览结果")
@@ -127,6 +128,7 @@ func parsePreview(data []byte, source string, start int) (Preview, error) {
 		}
 		doc.Webpage, doc.URL = source, ""
 		doc.Entries = []*previewEntry{&doc.previewEntry}
+		p.AudioLanguages = audioLanguages(doc.Formats)
 		p.Subtitles = languageList(doc.Subtitles)
 		p.Automatic = languageList(doc.Automatic)
 		for _, ch := range doc.Chapters {

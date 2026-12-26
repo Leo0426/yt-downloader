@@ -217,8 +217,10 @@ function makeJobRow(job) {
   const profile = format === 'srt' ? '独立字幕 · ' + job.options.subtitleLanguages : audio ? (job.options?.audioBitrate ? job.options.audioBitrate + ' kbps' : '音频') : cap ? '≤ ' + cap + 'p' : '最佳画质';
   output.append(element('span', format === 'srt' ? 'job-quality job-subs' : 'job-quality', profile));
   const subs = !audio && format !== 'srt' && job.options?.subtitleLanguages;
+  const track = !job.options?.audioLanguage || format === 'srt' ? '' : '音轨 ' + job.options.audioLanguage;
+  if (track) output.append(element('span', 'job-quality job-subs', track));
   if (subs) output.append(element('span', 'job-quality job-subs', '字幕 ' + subs));
-  output.title = [format.toUpperCase(), profile, subs && '字幕 ' + subs, job.options?.metadata && '媒体信息', format === 'mp4' && job.options?.compatibleMP4 ? 'H.264 / AAC' : ''].filter(Boolean).join(' · ');
+  output.title = [format.toUpperCase(), profile, track, subs && '字幕 ' + subs, job.options?.metadata && '媒体信息', format === 'mp4' && job.options?.compatibleMP4 ? 'H.264 / AAC' : ''].filter(Boolean).join(' · ');
 
   const status = element('div', 'job-state');
   const line = element('div', 'status-line');
@@ -560,6 +562,12 @@ async function submitBatch(batch, duplicates = 0, keepOpen = false, preserveInpu
   const extras = batchExtras();
   const srt = batchFormat() === 'srt';
   const saveSubtitles = separateSubtitles();
+  if (!validAudioLanguage(extras.audioLanguage)) {
+    display(errorID, '请填写一种音轨语言代码，例如 en 或 ja。留空使用来源默认音轨。');
+    byId('batch-options').open = true;
+    byId('batch-audio-language').focus();
+    return false;
+  }
   if ((saveSubtitles || srt) && !extras.subtitleLanguages) {
     display(errorID, '请先填写字幕语言，或在预览中选择可用语言。');
     byId('batch-options').open = true;

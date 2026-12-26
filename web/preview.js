@@ -59,6 +59,7 @@ function outputCount(count) {
 function batchExtras() {
   const audio = isAudioFormat(batchFormat());
   return {
+    audioLanguage: batchFormat() === 'srt' ? '' : languageInput('batch-audio-language'),
     subtitleLanguages: audio ? '' : languageInput('batch-subtitles'),
     autoSubtitles: !audio && byId('batch-auto').checked,
     metadata: batchFormat() !== 'srt' && byId('batch-metadata').checked,
@@ -71,6 +72,8 @@ function syncBatchOptions() {
   const srt = batchFormat() === 'srt';
   const defaults = state.preferences?.download || {};
   if (!customBatchOptions) {
+    const audioField = byId('batch-audio-language');
+    if (audioField.value !== (defaults.audioLanguage || '')) audioField.value = defaults.audioLanguage || '';
     const field = byId('batch-subtitles');
     if (field.value !== (defaults.subtitleLanguages || '')) field.value = defaults.subtitleLanguages || '';
     byId('batch-auto').checked = !!defaults.autoSubtitles;
@@ -79,6 +82,7 @@ function syncBatchOptions() {
   }
   for (const id of ['subtitle-label', 'auto-label', 'subtitle-help']) byId(id).hidden = audio;
   byId('bitrate-label').hidden = !audio;
+  byId('audio-language-label').hidden = byId('batch-audio-help').hidden = srt;
   byId('metadata-label').hidden = srt;
   byId('separate-label').hidden = srt || audio;
   byId('subtitle-caption').textContent = srt ? '字幕语言' : '嵌入字幕';
@@ -90,13 +94,16 @@ function syncBatchOptions() {
   byId('clip-length').textContent = clip.error || (clip.endMs ? '时长 ' + clockTime(clip.endMs - clip.startMs) : '');
   byId('clip-length').classList.toggle('invalid', !!clip.error);
   const extra = batchExtras();
-  const options = [audio ? (extra.audioBitrate ? extra.audioBitrate + ' kbps' : '自动码率')
+  const options = [extra.audioLanguage && '音轨 ' + extra.audioLanguage, audio ? (extra.audioBitrate ? extra.audioBitrate + ' kbps' : '自动码率')
     : extra.subtitleLanguages ? '字幕 ' + extra.subtitleLanguages : srt ? '待选语言' : '不嵌入字幕',
     separateSubtitles() && '另存 SRT',
     clip.error ? '时间待修正' : cutting && '截取 ' + clipLabel(clip),
     extra.subtitleLanguages && extra.autoSubtitles && '允许自动字幕', extra.metadata && '媒体信息'];
   byId('batch-summary').textContent = options.filter(Boolean).join(' · ');
   byId('reset-batch').disabled = !customBatchOptions && byId('clip-reset').disabled;
+  for (const button of byId('preview-audio').querySelectorAll('[data-audio]')) {
+    button.setAttribute('aria-pressed', String(extra.audioLanguage.toLowerCase() === button.dataset.audio.toLowerCase()));
+  }
   const codes = extra.subtitleLanguages.toLowerCase().split(',');
   for (const button of byId('preview-languages').querySelectorAll('[data-language]')) {
     button.setAttribute('aria-pressed', String(codes.includes(button.dataset.language.toLowerCase())));
@@ -166,6 +173,26 @@ function initPreview() {
 
   options.addEventListener('input', () => { if (dialog.open) syncChecks(); });
   byId('reset-batch').addEventListener('click', () => { if (dialog.open) syncChecks(); });
+
+  function showAudio(codes) {
+    const target = byId('preview-audio');
+    target.replaceChildren();
+    if (!codes?.length || batchFormat() === 'srt') return;
+    const group = element('div', 'language-group');
+    group.append(element('span', 'help', '音轨'));
+    for (const code of ['', ...codes]) {
+      const button = element('button', 'action', code || '来源默认');
+      button.type = 'button';
+      button.dataset.audio = code;
+      button.addEventListener('click', () => {
+        const input = byId('batch-audio-language');
+        input.value = code;
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+      });
+      group.append(button);
+    }
+    target.append(group);
+  }
 
   function showLanguages(label, codes, automatic) {
     if (!codes?.length || isAudioFormat(batchFormat())) return;
@@ -298,6 +325,7 @@ function initPreview() {
       items.replaceChildren(...rows.map(row => row.label));
       items.scrollTop = 0;
       syncCollection(data.truncated);
+      showAudio(data.audioLanguages);
       showLanguages('原字幕', data.subtitles, false);
       showLanguages('自动字幕', data.automatic?.filter(code => !data.subtitles?.includes(code)), true);
       byId('preview-number-label').hidden = !data.collection;

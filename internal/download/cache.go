@@ -166,7 +166,7 @@ func (j *job) clipCached(m media) (Result, bool, error) {
 		var info mediaInfo
 		info, err = j.inspect(source, false)
 		if err == nil {
-			dst, err = j.convert(source, stage, info, attachments{})
+			dst, err = j.convert(source, stage, info, attachments{sourceAudio: full.options.AudioLanguage})
 		}
 	}
 	if err != nil {

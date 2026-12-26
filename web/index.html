@@ -90,8 +90,9 @@
           </div>
           <div id="batch-options-home">
             <details id="batch-options">
-              <summary>更多选项 · 字幕与截取<span id="batch-summary"></span></summary>
+              <summary>音轨、字幕与截取<span id="batch-summary"></span></summary>
               <div class="extra-controls">
+                <label id="audio-language-label">音轨语言<input id="batch-audio-language" type="text" maxlength="30" placeholder="来源默认" spellcheck="false" autocomplete="off" aria-describedby="batch-audio-help"></label>
                 <label id="subtitle-label"><span id="subtitle-caption">嵌入字幕</span><input type="text" id="batch-subtitles" maxlength="96" autocomplete="off" spellcheck="false" placeholder="语言代码，如 zh,en" aria-describedby="subtitle-help"></label>
                 <label id="auto-label"><input type="checkbox" id="batch-auto">允许自动字幕兜底</label>
                 <label id="bitrate-label" hidden>音频码率<select id="batch-bitrate"><option value="0">自动</option><option value="96">96 kbps</option><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label>
@@ -99,6 +100,7 @@
                 <label id="metadata-label"><input type="checkbox" id="batch-metadata">写入标题、作者和章节</label>
                 <button type="button" class="quiet" id="reset-batch">沿用默认值</button>
               </div>
+              <p class="help" id="batch-audio-help">音轨可指定一种语言，如 en 或 ja。留空使用默认音轨，指定后找不到匹配会提示失败。</p>
               <p class="help" id="subtitle-help">留空不嵌入。最多 3 种语言，用逗号分隔。缺少所选字幕时任务会失败。</p>
               <div class="extra-controls clip-controls">
                 <label>起点<input type="text" id="clip-start" maxlength="16" autocomplete="off" placeholder="0:00" aria-describedby="clip-help"></label>
@@ -191,6 +193,10 @@
               <div class="setting">
                 <div class="setting-label"><label for="compatible">MP4 兼容模式</label><p id="compatible-help">使用 H.264 视频与 AAC 音频，必要时重新编码。</p></div>
                 <input type="checkbox" role="switch" id="compatible" aria-describedby="compatible-help">
+              </div>
+              <div class="setting">
+                <div class="setting-label"><label for="audio-language">默认音轨语言</label><p id="audio-language-help">填写一种语言代码，如 en 或 ja。未找到匹配音轨时任务会失败。留空使用来源默认音轨。</p></div>
+                <input type="text" id="audio-language" maxlength="30" spellcheck="false" autocomplete="off" placeholder="来源默认" aria-describedby="audio-language-help">
               </div>
               <div class="setting">
                 <div class="setting-label"><label for="subtitles">默认字幕语言</label><p id="subtitles-help">仅用于视频。最多填写 3 种语言，如 zh-Hans,en。留空关闭，缺少所选语言时任务会失败。</p></div>
@@ -387,6 +393,7 @@
         <input id="preview-search" type="search" placeholder="搜索标题或序号" aria-label="搜索预览条目">
       </div>
       <div id="preview-items"></div>
+      <div id="preview-audio"></div>
       <div id="preview-languages"></div>
       <label id="preview-number-label" hidden><input type="checkbox" id="preview-number">文件名前加列表序号</label>
       <label id="chapter-label" class="extra-controls" hidden>套用章节<select id="preview-chapter"></select></label>
