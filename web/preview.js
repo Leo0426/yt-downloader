@@ -132,7 +132,10 @@ function initPreview() {
   const search = byId('preview-search');
   const items = byId('preview-items');
   const languages = byId('preview-languages');
-  let source, controller, start, wasOpen, more;
+  let source, controller, start, wasOpen, more, fromSaved;
+  let collectionId = '', marking = false, pageTitle = '';
+  const onlyNew = byId('only-new');
+  const mark = byId('collection-mark');
   let rows = [];
   const chapter = byId('preview-chapter');
   let chapters = [];
@@ -154,7 +157,8 @@ function initPreview() {
     all.disabled = !visible.length;
     const count = rows.filter(row => row.check.checked).length;
     const outputs = outputCount(count);
-    submit.disabled = !count || outputs > 500 || pendingSubmission;
+    submit.disabled = !count || outputs > 500 || pendingSubmission || marking;
+    mark.disabled = !rows.length || pendingSubmission || marking || (collectionId && rows.every(r => r.seen));
     display('preview-limit', outputs > 500 ? '共 ' + outputs + ' 个任务，单批上限为 500，请减少勾选数量或字幕语言。' : '');
     const action = more ? '加入并翻页' : '加入队列';
     submit.textContent = count ? action + '（' + outputs + '）' : action;
@@ -193,8 +197,60 @@ function initPreview() {
     languages.append(group);
   }
 
+  function filterResults() {
+    const q = search.value.trim().toLowerCase();
+    for (const row of rows) {
+      row.label.hidden = !row.search.includes(q) || (onlyNew.checked && row.seen);
+    }
+    const noneNew = onlyNew.checked && rows.every(row => row.seen);
+    items.dataset.empty = noneNew ? '本页没有新增，取消「仅看新增」可查看所有条目。' : '没有匹配的条目';
+    syncChecks();
+  }
+
+  function syncCollection(truncated) {
+    const count = rows.filter(row => !row.seen).length;
+    byId('only-new-label').hidden = !collectionId;
+    mark.textContent = collectionId ? '标记本页已看' : '收藏并记住本页';
+    byId('collection-count').textContent = collectionId ? '本页新增 ' + count + ' 项' : '跟进列表更新';
+    byId('collection-help').textContent = collectionId
+      ? '已看包括手动标记和从此列表加入队列的条目。' + (truncated ? '仅保留最近 5000 项记录，较早条目可能重新显示为新增。' : '')
+      : '收藏会将本页全部条目标记为已看。以后可在「我的收藏」中手动检查新增。';
+    for (const row of rows) {
+      row.flag.textContent = collectionId ? (row.seen ? '已看' : '新增') : '';
+      row.flag.hidden = !collectionId;
+      row.flag.classList.toggle('fresh', !row.seen);
+    }
+    filterResults();
+  }
+
+  mark.addEventListener('click', async () => {
+    if (marking || pendingSubmission || !rows.length) return;
+    marking = true;
+    syncChecks();
+    display('preview-error', '');
+    display('preview-feedback', '');
+    byId('preview-results').inert = true;
+    try {
+      const response = await request('/api/collections', {
+        collectionId, urls: [source], title: pageTitle, items: rows.map(row => ({url: row.item.url})),
+      });
+      const saved = await response.json();
+      display('preview-feedback', collectionId ? '本页已标记为已看。' : '已收藏并记住本页。');
+      collectionId = saved.id;
+      for (const row of rows) row.seen = true;
+      if (rows.some(row => row.check.checked)) onlyNew.checked = false;
+      syncCollection(saved.truncated);
+    } catch (err) {
+      display('preview-error', err.message);
+    } finally {
+      marking = false;
+      byId('preview-results').inert = false;
+      syncChecks();
+    }
+  });
+
   async function loadPage(offset) {
-    if (pendingSubmission) return;
+    if (pendingSubmission || marking) return;
     if (rows.some(row => row.check.checked) && !confirm('切换页面将取消当前勾选，继续吗？')) return;
     controller?.abort();
     const probe = new AbortController();
@@ -215,6 +271,11 @@ function initPreview() {
       const data = await response.json();
       if (probe.signal.aborted || !dialog.open) return;
       more = data.more;
+      collectionId = data.collectionId || '';
+      pageTitle = data.title || '';
+      const seenIndices = new Set(data.seenIndices || []);
+      byId('collection-bar').hidden = !data.collection;
+      onlyNew.checked = !!collectionId && (start === 1 ? fromSaved : onlyNew.checked);
       byId('preview-tools').hidden = !data.collection;
       byId('preview-heading').textContent = data.title || '预览与选集';
       const info = [data.items.length + ' 项可选', data.skipped && '跳过 ' + data.skipped + ' 个重复或不可用条目',
@@ -227,12 +288,16 @@ function initPreview() {
         check.checked = !data.collection;
         const name = item.title || item.url;
         label.title = item.url;
-        label.append(check, element('span', 'item-number', item.index), element('bdi', '', name),
+        const flag = element('span', 'item-flag');
+        const caption = element('bdi', '', name);
+        caption.prepend(flag);
+        label.append(check, element('span', 'item-number', item.index), caption,
           element('span', 'item-duration', previewDuration(item.duration)));
-        return {label, check, item, search: (item.index + ' ' + name).toLowerCase()};
+        return {label, check, item, flag, seen: seenIndices.has(item.index), search: (item.index + ' ' + name).toLowerCase()};
       });
       items.replaceChildren(...rows.map(row => row.label));
       items.scrollTop = 0;
+      syncCollection(data.truncated);
       showLanguages('原字幕', data.subtitles, false);
       showLanguages('自动字幕', data.automatic?.filter(code => !data.subtitles?.includes(code)), true);
       byId('preview-number-label').hidden = !data.collection;
@@ -265,7 +330,12 @@ function initPreview() {
       urlInput.focus();
       return;
     }
-    source = urls[0];
+    openPreview(urls[0], false);
+  });
+  function openPreview(link, saved) {
+    source = link;
+    fromSaved = saved;
+    onlyNew.checked = saved;
     display('preview-feedback', '');
     byId('preview-number').checked = false;
     wasOpen = options.open;
@@ -275,26 +345,29 @@ function initPreview() {
     byId('preview-format').textContent = [format.toUpperCase(), !quality.disabled && quality.selectedOptions[0].textContent].filter(Boolean).join(' · ');
     dialog.showModal();
     loadPage(1);
-  });
+  }
+  initCollections(openPreview);
   byId('next-items').addEventListener('click', () => loadPage(start + 500));
   byId('previous-items').addEventListener('click', () => loadPage(start - 500));
   all.addEventListener('change', () => {
     for (const row of rows) if (!row.label.hidden) row.check.checked = all.checked;
     syncChecks();
   });
-  search.addEventListener('input', () => {
-    const q = search.value.trim().toLowerCase();
-    for (const row of rows) row.label.hidden = !row.search.includes(q);
-    syncChecks();
+  search.addEventListener('input', filterResults);
+  onlyNew.addEventListener('change', () => {
+    if (onlyNew.checked) {
+      for (const row of rows) if (row.seen) row.check.checked = false;
+    }
+    filterResults();
   });
   items.addEventListener('change', syncChecks);
   submit.addEventListener('click', async () => {
     const selected = rows.filter(row => row.check.checked).map(row => row.item);
-    if (!selected.length) return;
+    if (marking || !selected.length) return;
     submit.disabled = true;
     const numbered = !byId('preview-number-label').hidden && byId('preview-number').checked;
     byId('preview-results').inert = true;
-    const saved = await submitBatch({items: selected, numbered}, 0, more);
+    const saved = await submitBatch({items: selected, numbered, collectionId}, 0, more, fromSaved);
     byId('preview-results').inert = false;
     if (saved && more && dialog.open) {
       rows = [];
@@ -302,9 +375,9 @@ function initPreview() {
     } else syncChecks();
   });
   for (const id of ['cancel-preview', 'close-preview']) {
-    byId(id).addEventListener('click', () => { if (!pendingSubmission) dialog.close(); });
+    byId(id).addEventListener('click', () => { if (!pendingSubmission && !marking) dialog.close(); });
   }
-  dialog.addEventListener('cancel', event => { if (pendingSubmission) event.preventDefault(); });
+  dialog.addEventListener('cancel', event => { if (pendingSubmission || marking) event.preventDefault(); });
   dialog.addEventListener('close', () => {
     controller?.abort();
     rows = [];

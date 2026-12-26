@@ -39,10 +39,11 @@ type job struct {
 	AINote        string            `json:"aiNote,omitempty"`
 }
 type state struct {
-	OutDir      string      `json:"outDir"`
-	Jobs        []job       `json:"jobs"`
-	Preferences preferences `json:"preferences"`
-	Paused      bool        `json:"paused"`
+	Collections []savedCollection `json:"collections,omitempty"`
+	OutDir      string            `json:"outDir"`
+	Jobs        []job             `json:"jobs"`
+	Preferences preferences       `json:"preferences"`
+	Paused      bool              `json:"paused"`
 }
 type application struct {
 	identity     *identityStore
@@ -235,6 +236,7 @@ func (a *application) outputDirectory(out string) (string, error) {
 }
 
 type jobBatch struct {
+	CollectionID string `json:"collectionId,omitempty"`
 	download.ClipRange
 	SaveSubtitles bool                   `json:"saveSubtitles"`
 	URLs          []string               `json:"urls"`
@@ -256,7 +258,7 @@ func (a *application) addBatch(actor identityPrincipal, batch jobBatch) (int, in
 	}
 	items := batch.Items
 	if len(batch.URLs) > 0 {
-		if len(items) > 0 || batch.Numbered || len(batch.URLs) > download.BatchLimit {
+		if len(items) > 0 || batch.Numbered || batch.CollectionID != "" || len(batch.URLs) > download.BatchLimit {
 			return 0, 0, errors.New("请单独提交最多 500 个链接或预览条目")
 		}
 		for _, u := range batch.URLs {
@@ -349,6 +351,18 @@ func (a *application) addBatch(actor identityPrincipal, batch jobBatch) (int, in
 		}
 	}
 	previous := a.state
+	// Commit the new jobs and only their selected "seen" marks together.
+	if batch.CollectionID != "" {
+		i := a.collectionIndex(actor, batch.CollectionID)
+		if i < 0 {
+			return 0, 0, os.ErrNotExist
+		}
+		next := slices.Clone(a.Collections)
+		if err := next[i].mark(items); err != nil {
+			return 0, 0, err
+		}
+		a.Collections = next
+	}
 	a.Jobs = append(a.Jobs, pending...)
 	a.OutDir = out
 	if err := a.save(); err != nil {

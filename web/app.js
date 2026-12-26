@@ -552,7 +552,7 @@ byId('add-form').addEventListener('submit', async event => {
   await submitBatch({urls}, duplicates);
 });
 
-async function submitBatch(batch, duplicates = 0, keepOpen = false) {
+async function submitBatch(batch, duplicates = 0, keepOpen = false, preserveInput = false) {
   const preview = !!batch.items;
   if (pendingSubmission || !loaded || !hasPermission('jobs.create')) return false;
   const errorID = preview ? 'preview-error' : 'input-error';
@@ -599,7 +599,7 @@ async function submitBatch(batch, duplicates = 0, keepOpen = false) {
     const result = await response.json();
     if (preview && !keepOpen) byId('preview-dialog').close();
     if (!keepOpen) clearClip();
-    if (urlInput.value === submittedText && !keepOpen) {
+    if (urlInput.value === submittedText && !keepOpen && !preserveInput) {
       urlInput.value = '';
       updateLinkCount();
     }

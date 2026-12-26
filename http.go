@@ -18,32 +18,35 @@ import (
 
 // Membership is explicit even for routes available to every signed-in user.
 var businessPermissions = map[string]string{
-	"GET /api/state":            "",
-	"GET /api/default-settings": "settings.manage",
-	"GET /api/cache":            "storage.manage",
-	"GET /api/log":              "jobs.logs",
-	"GET /api/file":             "jobs.files",
-	"HEAD /api/file":            "jobs.files",
-	"POST /api/archives":        "jobs.files",
-	"GET /api/archive":          "jobs.files",
-	"POST /api/preview":         "jobs.create",
-	"POST /api/jobs":            "jobs.create",
-	"POST /api/pause":           "jobs.control",
-	"POST /api/resume":          "jobs.control",
-	"POST /api/retry":           "jobs.control",
-	"POST /api/cancel":          "jobs.control",
-	"POST /api/delete":          "jobs.control",
-	"POST /api/ai-retry":        "jobs.ai",
-	"POST /api/open":            "jobs.files",
-	"POST /api/reveal":          "jobs.files",
-	"POST /api/cache/clear":     "storage.manage",
-	"POST /api/ai/models":       "settings.manage",
-	"POST /api/settings":        "settings.manage",
-	"POST /api/queue":           "queue.manage",
-	"POST /api/reveal-data":     "storage.reveal",
-	"POST /api/reveal-logs":     "storage.reveal",
-	"POST /api/update":          "tools.manage",
-	"POST /api/quit":            "app.quit",
+	"GET /api/state":               "",
+	"GET /api/default-settings":    "settings.manage",
+	"GET /api/cache":               "storage.manage",
+	"GET /api/log":                 "jobs.logs",
+	"GET /api/file":                "jobs.files",
+	"HEAD /api/file":               "jobs.files",
+	"POST /api/archives":           "jobs.files",
+	"GET /api/archive":             "jobs.files",
+	"GET /api/collections":         "jobs.create",
+	"POST /api/collections":        "jobs.create",
+	"POST /api/collections/remove": "jobs.create",
+	"POST /api/preview":            "jobs.create",
+	"POST /api/jobs":               "jobs.create",
+	"POST /api/pause":              "jobs.control",
+	"POST /api/resume":             "jobs.control",
+	"POST /api/retry":              "jobs.control",
+	"POST /api/cancel":             "jobs.control",
+	"POST /api/delete":             "jobs.control",
+	"POST /api/ai-retry":           "jobs.ai",
+	"POST /api/open":               "jobs.files",
+	"POST /api/reveal":             "jobs.files",
+	"POST /api/cache/clear":        "storage.manage",
+	"POST /api/ai/models":          "settings.manage",
+	"POST /api/settings":           "settings.manage",
+	"POST /api/queue":              "queue.manage",
+	"POST /api/reveal-data":        "storage.reveal",
+	"POST /api/reveal-logs":        "storage.reveal",
+	"POST /api/update":             "tools.manage",
+	"POST /api/quit":               "app.quit",
 }
 
 // Both log reads and file opens share the same visibility boundary as the task list.
@@ -160,6 +163,7 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 		}
 		var input struct {
 			jobBatch
+			Title       string         `json:"title"`
 			IDs         []string       `json:"ids"`
 			Start       int            `json:"start"`
 			ID          string         `json:"id"`
@@ -215,6 +219,9 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			switch r.URL.Path {
+			case "/api/collections":
+				json.NewEncoder(w).Encode(a.collectionsFor(actor))
+				return
 			case "/api/default-settings":
 				dir, err := a.defaultOutputDirectory()
 				if err != nil {
@@ -264,6 +271,19 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 			}
 		}
 		switch r.URL.Path {
+		case "/api/collections":
+			if len(input.URLs) != 1 {
+				fail(400, "请一次收藏一个列表")
+				return
+			}
+			var info collectionInfo
+			info, err = a.saveCollection(actor, input.CollectionID, input.URLs[0], input.Title, input.Items)
+			if err == nil {
+				json.NewEncoder(w).Encode(info)
+				return
+			}
+		case "/api/collections/remove":
+			err = a.removeCollection(actor, input.CollectionID)
 		case "/api/archives":
 			var ticket string
 			ticket, err = a.prepareArchive(actor, input.IDs)
@@ -277,7 +297,7 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 				fail(400, previewErr.Error())
 				return
 			}
-			json.NewEncoder(w).Encode(preview)
+			json.NewEncoder(w).Encode(a.collectionPreview(actor, input.URLs[0], preview))
 			return
 		case "/api/jobs":
 			var added, skipped int
