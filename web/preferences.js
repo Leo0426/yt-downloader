@@ -245,15 +245,17 @@ function syncFormatControls() {
   const batchFormat = byId('batch-format');
   const quality = byId('batch-quality');
   batchFormat.options[0].textContent = defaults.toUpperCase() + '（默认）';
-  const audio = isAudioFormat(batchFormat.value || defaults);
-  if (audio && quality.value !== 'audio') {
+  const format = batchFormat.value || defaults;
+  const noVideo = isAudioFormat(format) || format === 'srt';
+  quality.querySelector('[value="audio"]').textContent = format === 'srt' ? '仅字幕' : '仅音频';
+  if (noVideo && quality.value !== 'audio') {
     quality.dataset.videoQuality = quality.value;
     quality.value = 'audio';
-  } else if (!audio && quality.value === 'audio') {
+  } else if (!noVideo && quality.value === 'audio') {
     quality.value = quality.dataset.videoQuality || '';
   }
-  quality.disabled = audio;
-  syncBatchOptions(audio);
+  quality.disabled = noVideo;
+  syncBatchOptions();
   const selected = byId('output-format').value;
   byId('resolution').disabled = isAudioFormat(selected);
   byId('resolution-help').textContent = isAudioFormat(selected) ? '仅保存音频时无需设置分辨率。' : '按画面短边计算，可在添加任务时单独指定。';
@@ -459,7 +461,10 @@ function initPreferences() {
   audioOption.hidden = true;
   audioOption.disabled = true;
   byId('batch-quality').add(audioOption);
-  byId('batch-format').addEventListener('change', syncFormatControls);
+  byId('batch-format').addEventListener('change', () => {
+    syncFormatControls();
+    if (byId('batch-format').value === 'srt') byId('batch-options').open = true;
+  });
   byId('ai-protocol').addEventListener('input', switchAIProtocol);
   byId('use-official-ai').addEventListener('click', () => {
     const address = byId('ai-base-url');

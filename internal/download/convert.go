@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -12,11 +13,31 @@ import (
 func (j *job) convert(path, dir string, input mediaInfo, extra attachments) (string, error) {
 	format := j.options.Format()
 	dst := filepath.Join(dir, "prepared"+j.extension())
-	base := []string{"-nostdin", "-hide_banner", "-y", "-v", "warning", "-i", path}
+	base := []string{"-nostdin", "-hide_banner", "-y", "-v", "warning"}
+	duration, _ := strconv.ParseFloat(input.Format.Duration, 64)
+	if j.options.Active() {
+		var err error
+		duration, err = j.options.duration(duration)
+		if err != nil {
+			return "", err
+		}
+		if j.options.StartMS > 0 {
+			base = append(base, "-ss", seconds(j.options.StartMS))
+		}
+	}
+	base = append(base, "-i", path)
 	base = extra.inputs(base)
 	outputArgs := func(transcode bool) []string {
 		// Always make a new slice so a retry cannot overwrite the first command's options.
 		args := append([]string(nil), base...)
+		if j.options.Active() {
+			// Stream copying would retain frames before the cut's first keyframe.
+			transcode = true
+			args = append(args, "-t", strconv.FormatFloat(duration, 'f', 6, 64))
+			if extra.metadata == "" {
+				args = append(args, "-map_chapters", "-1")
+			}
+		}
 		if j.options.AudioOnly() {
 			args = append(args, "-map", "0:a:0", "-vn")
 		} else {
@@ -53,7 +74,12 @@ func (j *job) convert(path, dir string, input mediaInfo, extra attachments) (str
 	if subtitles < len(extra.tracks) {
 		return "", errors.New("输出文件缺少字幕轨道")
 	}
-	duration, _ := strconv.ParseFloat(input.Format.Duration, 64)
+	if j.options.Active() {
+		actualDuration, _ := strconv.ParseFloat(actual.Format.Duration, 64)
+		if math.Abs(actualDuration-duration) > 0.35 {
+			return "", errors.New("截取时长校验失败")
+		}
+	}
 	if !j.validOutput(input, actual, duration) {
 		return "", errors.New("输出文件未通过格式、轨道或时长检查")
 	}
@@ -106,7 +132,7 @@ func (j *job) audioEncoding(codec string, transcode bool) []string {
 	}
 	switch j.options.Format() {
 	case "mp3":
-		if codec == "mp3" {
+		if codec == "mp3" && !transcode {
 			return []string{"-c:a", "copy"}
 		}
 		return []string{"-c:a", "libmp3lame", "-q:a", "2"}
@@ -115,7 +141,7 @@ func (j *job) audioEncoding(codec string, transcode bool) []string {
 			return []string{"-c:a", "copy"}
 		}
 	}
-	if codec == "aac" {
+	if codec == "aac" && !transcode {
 		return []string{"-c:a", "copy"}
 	}
 	return []string{"-c:a", "aac", "-b:a", "192k"}

@@ -129,7 +129,7 @@ type attachments struct {
 
 // Only publish the title, author and chapter markers. In particular, don't
 // attach the extractor JSON or copy temporary access URLs into the tags.
-func writeMetadata(dir string, m media, details sourceDetails) (string, error) {
+func writeMetadata(dir string, m media, details sourceDetails, clip ClipRange) (string, error) {
 	var b strings.Builder
 	b.WriteString(";FFMETADATA1\n")
 	escape := strings.NewReplacer("\\", "\\\\", "=", "\\=", ";", "\\;", "#", "\\#", "\n", " ", "\r", " ", "\x00", "")
@@ -147,7 +147,8 @@ func writeMetadata(dir string, m media, details sourceDetails) (string, error) {
 	}
 	for _, ch := range details.Chapters {
 		start, end := int64(math.Round(ch.Start*1000)), int64(math.Round(ch.End*1000))
-		if start < 0 || end <= start {
+		start, end = clip.intersect(start, end)
+		if end <= start {
 			continue
 		}
 		fmt.Fprintf(&b, "[CHAPTER]\nTIMEBASE=1/1000\nSTART=%d\nEND=%d\n", start, end)

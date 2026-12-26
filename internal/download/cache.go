@@ -52,22 +52,33 @@ func verified(ctx context.Context, path string, r record) bool {
 	return err == nil && h == r.SHA256
 }
 
-func (j *job) reuse(m media) (Result, bool, error) {
-	if err := j.ctx.Err(); err != nil {
-		return Result{}, false, err
-	}
+func (j *job) readRecord(m media) (record, bool) {
 	dir := filepath.Join(j.root, "objects", j.key(m))
 	var rec record
 	b, _ := os.ReadFile(filepath.Join(dir, "record.json"))
 	_ = json.Unmarshal(b, &rec)
-	hasRecord := len(rec.SHA256) == 64 && rec.Name == filepath.Base(rec.Name) && strings.ToLower(filepath.Ext(rec.Name)) == j.extension()
-	if hasRecord && verified(j.ctx, filepath.Join(dir, j.objectFilename()), rec) {
+	return rec, len(rec.SHA256) == 64 && rec.Name == filepath.Base(rec.Name) && strings.ToLower(filepath.Ext(rec.Name)) == j.extension()
+}
+
+func (j *job) objectPath(m media) string {
+	return filepath.Join(j.root, "objects", j.key(m), j.objectFilename())
+}
+
+func (j *job) reuse(m media) (Result, bool, error) {
+	if err := j.ctx.Err(); err != nil {
+		return Result{}, false, err
+	}
+	rec, hasRecord := j.readRecord(m)
+	if hasRecord && verified(j.ctx, j.objectPath(m), rec) {
 		j.stage("复用已校验的 " + strings.ToUpper(j.options.Format()) + " 缓存")
 		p, err := j.publish(m, rec)
 		return Result{p, true}, true, err
 	}
 	if err := j.ctx.Err(); err != nil {
 		return Result{}, false, err
+	}
+	if j.options.Active() && j.tools.FFprobe != "" {
+		return j.clipCached(m)
 	}
 	// Only YouTube has stable IDs across all sources in legacy filenames.
 	if j.outputRoot != nil || j.options.ExportIndex != 0 || j.options.Profile() != "" || j.tools.FFprobe == "" || !strings.EqualFold(m.Extractor, "youtube") {
@@ -124,6 +135,48 @@ func (j *job) reuse(m media) (Result, bool, error) {
 	return Result{}, false, nil
 }
 
+// Hold the clip lock before the full rendition lock, never the reverse.
+// Embedded tracks and tags need their original time bases and source details.
+func (j *job) clipCached(m media) (Result, bool, error) {
+	if !j.options.SubtitlesOnly() && (j.options.Metadata || (!j.options.AudioOnly() && j.options.SubtitleLanguages != "")) {
+		return Result{}, false, nil
+	}
+	full := *j
+	full.options.ClipRange = ClipRange{}
+	unlock, err := full.lockMedia(m)
+	if err != nil {
+		return Result{}, false, err
+	}
+	defer unlock()
+	source := full.objectPath(m)
+	rec, ok := full.readRecord(m)
+	if !ok || !verified(j.ctx, source, rec) {
+		return Result{}, false, j.ctx.Err()
+	}
+	j.stage("从已校验的完整缓存截取片段")
+	stage := filepath.Join(j.root, "staging", j.key(m))
+	if err = os.MkdirAll(stage, 0700); err != nil {
+		return Result{}, false, err
+	}
+	var dst string
+	if j.options.SubtitlesOnly() {
+		dst = filepath.Join(stage, "prepared.srt")
+		err = j.options.writeSRT(j.ctx, source, dst)
+	} else {
+		var info mediaInfo
+		info, err = j.inspect(source, false)
+		if err == nil {
+			dst, err = j.convert(source, stage, info, attachments{})
+		}
+	}
+	if err != nil {
+		return Result{}, false, err
+	}
+	result, err := j.finish(m, stage, dst)
+	result.Cached = true
+	return result, true, err
+}
+
 // copyFile takes ownership of dst even if opening the source fails.
 func copyFile(ctx context.Context, source string, dst *os.File) (string, int64, error) {
 	h := sha256.New()
@@ -176,7 +229,7 @@ func (j *job) store(m media, path, name string) (record, error) {
 // In server mode all names are relative to the mount itself, even when a
 // destination subdirectory is replaced while a download is in progress.
 func (j *job) publish(m media, rec record) (string, error) {
-	source := filepath.Join(j.root, "objects", j.key(m), j.objectFilename())
+	source := j.objectPath(m)
 	dir := j.outputRoot
 	if dir == nil {
 		var err error

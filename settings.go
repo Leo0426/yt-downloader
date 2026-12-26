@@ -50,6 +50,9 @@ func (p preferences) validate() error {
 	if err := p.AI.Validate(); err != nil {
 		return err
 	}
+	if p.Download.Active() || p.Download.SubtitlesOnly() {
+		return errors.New("截取时间和仅字幕格式只能在添加任务时指定")
+	}
 	return p.Download.Validate()
 }
 

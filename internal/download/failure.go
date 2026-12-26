@@ -41,7 +41,9 @@ var diagnosticMarkers = []struct {
 	{"dns_error", []string{"name resolution", "name or service not known", "no such host", "getaddrinfo failed", "nodename nor servname provided"}},
 	{"format_unavailable", []string{"requested format is not available", "no video formats found"}},
 	{"unsupported_source", []string{"unsupported url", "no video could be found"}},
-	{"missing_subtitles", []string{"来源没有所选字幕语言", "未能下载字幕", "输出文件缺少字幕轨道", "unable to download video subtitles"}},
+	{"invalid_clip", []string{"截取起点超出媒体时长", "截取时长校验失败"}},
+	{"empty_captions", []string{"所选时段没有字幕内容"}},
+	{"missing_subtitles", []string{"字幕时间码无效", "来源没有所选字幕语言", "未能下载字幕", "输出文件缺少字幕轨道", "unable to download video subtitles"}},
 	{"missing_audio", []string{"这个来源没有可用的音轨"}},
 	{"missing_video", []string{"这个来源没有视频轨道"}},
 	{"incomplete_media", []string{"下载文件的时长不完整", "下载文件不完整"}},
@@ -80,6 +82,10 @@ func Diagnose(text string) Failure {
 func explainFailure(text string, signals []string) Failure {
 	has := func(signal string) bool { return slices.Contains(signals, signal) }
 	switch {
+	case has("invalid_clip"):
+		return Failure{Summary: "无法截取所选时段", Advice: "请确认起点早于媒体结束时间，调整起止时间后重新提交。"}
+	case has("empty_captions"):
+		return Failure{Summary: "所选时段没有字幕内容", Advice: "请延长片段、切换字幕语言或关闭字幕后重新提交。"}
 	case has("missing_subtitles"):
 		return Failure{Summary: "未能获取所选字幕", Advice: "预览单条链接查看可用语言，修改字幕选项或关闭字幕后重新提交。"}
 	case has("missing_video"):

@@ -45,7 +45,7 @@ func (a *application) cacheStats() (cacheStats, error) {
 			}
 			if pathInside(objects, p) {
 				switch e.Name() {
-				case "video.mp4", "video.mkv", "video.m4a", "video.mp3":
+				case "video.mp4", "video.mkv", "video.m4a", "video.mp3", "video.srt":
 					s.Objects++
 				}
 			}

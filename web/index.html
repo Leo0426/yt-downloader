@@ -76,7 +76,7 @@
             </div>
             <label class="batch-picker" for="batch-format">输出格式
               <span class="select-wrap"><select id="batch-format">
-                <option value="">MP4（默认）</option><option value="mp4">MP4</option><option value="mkv">MKV</option><option value="m4a">M4A 音频</option><option value="mp3">MP3 音频</option>
+                <option value="">MP4（默认）</option><option value="mp4">MP4</option><option value="mkv">MKV</option><option value="m4a">M4A 音频</option><option value="mp3">MP3 音频</option><option value="srt">SRT 仅字幕</option>
               </select><svg class="icon icon-chevron" aria-hidden="true"><use href="/icons.svg#chevron"></use></svg></span>
             </label>
             <label class="batch-picker" for="batch-quality">画质上限
@@ -88,15 +88,23 @@
           </div>
           <div id="batch-options-home">
             <details id="batch-options">
-              <summary>更多选项<span id="batch-summary"></span></summary>
+              <summary>更多选项 · 字幕与截取<span id="batch-summary"></span></summary>
               <div class="extra-controls">
-                <label id="subtitle-label">嵌入字幕<input type="text" id="batch-subtitles" maxlength="96" autocomplete="off" spellcheck="false" placeholder="语言代码，如 zh,en" aria-describedby="subtitle-help"></label>
+                <label id="subtitle-label"><span id="subtitle-caption">嵌入字幕</span><input type="text" id="batch-subtitles" maxlength="96" autocomplete="off" spellcheck="false" placeholder="语言代码，如 zh,en" aria-describedby="subtitle-help"></label>
                 <label id="auto-label"><input type="checkbox" id="batch-auto">允许自动字幕兜底</label>
                 <label id="bitrate-label" hidden>音频码率<select id="batch-bitrate"><option value="0">自动</option><option value="96">96 kbps</option><option value="128">128 kbps</option><option value="192">192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></label>
-                <label><input type="checkbox" id="batch-metadata">写入标题、作者和章节</label>
+                <label id="separate-label"><input type="checkbox" id="batch-separate">同时另存 SRT</label>
+                <label id="metadata-label"><input type="checkbox" id="batch-metadata">写入标题、作者和章节</label>
                 <button type="button" class="quiet" id="reset-batch">沿用默认值</button>
               </div>
               <p class="help" id="subtitle-help">留空不嵌入。最多 3 种语言，用逗号分隔。缺少所选字幕时任务会失败。</p>
+              <div class="extra-controls clip-controls">
+                <label>起点<input type="text" id="clip-start" maxlength="16" autocomplete="off" placeholder="0:00" aria-describedby="clip-help"></label>
+                <label>终点<input type="text" id="clip-end" maxlength="16" autocomplete="off" placeholder="至结尾" aria-describedby="clip-help"></label>
+                <button class="quiet" type="button" id="clip-reset" disabled>清除时间</button>
+                <span id="clip-length" role="status"></span>
+              </div>
+              <p class="help" id="clip-help">可填秒数或时分秒，如 1:23.500。留空保留全长。截取音视频需先获取完整媒体再转码。</p>
             </details>
           </div>
         </form>
@@ -356,13 +364,14 @@
     <p id="preview-feedback" role="status" hidden></p>
     <p class="help" id="preview-status" role="status"></p>
     <div id="preview-results" hidden>
-      <div class="preview-tools">
+      <div id="preview-tools" class="preview-tools">
         <label><input type="checkbox" id="preview-all">全选当前结果</label>
         <input id="preview-search" type="search" placeholder="搜索标题或序号" aria-label="搜索预览条目">
       </div>
       <div id="preview-items"></div>
       <div id="preview-languages"></div>
       <label id="preview-number-label" hidden><input type="checkbox" id="preview-number">文件名前加列表序号</label>
+      <label id="chapter-label" class="extra-controls" hidden>套用章节<select id="preview-chapter"></select></label>
       <div id="preview-options"></div>
     </div>
     <div id="preview-pagination" hidden>
@@ -370,6 +379,7 @@
       <button type="button" class="action" id="next-items">下一页</button>
       <span class="help">每页最多 500 项，手动翻页会取消勾选。</span>
     </div>
+    <p id="preview-limit" class="error-text" role="alert" hidden></p>
     <p id="preview-error" class="error-text" role="alert" hidden></p>
     <div class="dialog-actions">
       <span class="help" id="preview-format"></span>

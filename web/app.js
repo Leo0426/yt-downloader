@@ -192,13 +192,13 @@ function makeJobRow(job) {
   const format = job.options?.format || 'mp4';
   const audio = isAudioFormat(format);
   const prefix = job.playlistIndex ? String(job.playlistIndex).padStart(4, '0') + ' · ' : '';
-  const name = job.title ? prefix + job.title : job.path ? directoryName(job.path).replace(/\.(mp4|mkv|m4a|mp3)$/i, '') : prefix + source.title;
+  const name = job.title ? prefix + job.title : job.path ? directoryName(job.path).replace(/\.(mp4|mkv|m4a|mp3|srt)$/i, '') : prefix + source.title;
   const title = element('h3', 'job-title', name);
   title.id = 'job-title-' + job.id;
   row.setAttribute('aria-labelledby', title.id);
   title.title = name;
   const mark = element('span', 'media-mark');
-  mark.append(icon(audio ? 'music' : 'film'));
+  mark.append(icon(audio ? 'music' : format === 'srt' ? 'log' : 'film'));
   const created = new Date(job.created);
   const date = Number.isFinite(created.getTime()) ? jobDate.format(created) : '';
   const owner = hasPermission('jobs.viewAll') ? job.ownerName || (job.ownerId ? '已删除用户' : '历史任务') : '';
@@ -206,14 +206,17 @@ function makeJobRow(job) {
   meta.title = [owner, job.url, date && created.toLocaleString()].filter(Boolean).join(' · ');
   const identity = element('div', 'job-identity');
   identity.append(title, meta);
+  if (job.options?.startMs || job.options?.endMs) {
+    identity.append(element('div', 'job-clip', '片段 ' + clipLabel(job.options)));
+  }
   main.append(mark, identity);
 
   const output = element('div', 'job-output');
   output.append(element('span', 'job-format', format.toUpperCase()));
   const cap = job.options?.maxResolution;
-  const profile = audio ? (job.options?.audioBitrate ? job.options.audioBitrate + ' kbps' : '音频') : cap ? '≤ ' + cap + 'p' : '最佳画质';
-  output.append(element('span', 'job-quality', profile));
-  const subs = !audio && job.options?.subtitleLanguages;
+  const profile = format === 'srt' ? '独立字幕 · ' + job.options.subtitleLanguages : audio ? (job.options?.audioBitrate ? job.options.audioBitrate + ' kbps' : '音频') : cap ? '≤ ' + cap + 'p' : '最佳画质';
+  output.append(element('span', format === 'srt' ? 'job-quality job-subs' : 'job-quality', profile));
+  const subs = !audio && format !== 'srt' && job.options?.subtitleLanguages;
   if (subs) output.append(element('span', 'job-quality job-subs', '字幕 ' + subs));
   output.title = [format.toUpperCase(), profile, subs && '字幕 ' + subs, job.options?.metadata && '媒体信息', format === 'mp4' && job.options?.compatibleMP4 ? 'H.264 / AAC' : ''].filter(Boolean).join(' · ');
 
@@ -261,7 +264,7 @@ function makeJobRow(job) {
       link.download = '';
       link.setAttribute('aria-label', '下载文件 · ' + name);
       actions.append(link);
-    } else actions.append(action('open', '播放'), action('reveal', '打开目录', 'folder'));
+    } else actions.append(action('open', format === 'srt' ? '打开字幕' : '播放'), action('reveal', '打开目录', 'folder'));
   }
   if (control && hasPermission('jobs.ai') && job.status === 'failed') actions.append(action('ai-retry', 'AI 辅助下载'));
   if (control && (job.status === 'failed' || job.status === 'canceled')) actions.append(action('retry', '重试', job.status === 'failed' ? 'undo' : ''));
@@ -555,10 +558,25 @@ async function submitBatch(batch, duplicates = 0, keepOpen = false) {
   const errorID = preview ? 'preview-error' : 'input-error';
   display(errorID, '');
   const extras = batchExtras();
+  const srt = batchFormat() === 'srt';
+  const saveSubtitles = separateSubtitles();
+  if ((saveSubtitles || srt) && !extras.subtitleLanguages) {
+    display(errorID, '请先填写字幕语言，或在预览中选择可用语言。');
+    byId('batch-options').open = true;
+    byId('batch-subtitles').focus();
+    return false;
+  }
   if (!validLanguages(extras.subtitleLanguages)) {
     display(errorID, '请输入最多 3 个不同的字幕语言代码，例如 zh-Hans,en。');
     byId('batch-options').open = true;
     byId('batch-subtitles').focus();
+    return false;
+  }
+  const clip = readClip(batch.items);
+  if (clip.error) {
+    display(errorID, clip.error);
+    byId('batch-options').open = true;
+    byId(clip.field).focus();
     return false;
   }
   const outDir = state.outDir;
@@ -577,16 +595,17 @@ async function submitBatch(batch, duplicates = 0, keepOpen = false) {
   byId('add').disabled = true;
   byId('add-label').textContent = '正在加入…';
   try {
-    const response = await request('/api/jobs', {...batch, extras, ...(hasPermission('settings.manage') ? {outDir} : {}), format, ...(resolution === '' ? {} : {resolution: Number(resolution)})});
+    const response = await request('/api/jobs', {...batch, ...clip, extras, saveSubtitles, ...(hasPermission('settings.manage') ? {outDir} : {}), format, ...(resolution === '' ? {} : {resolution: Number(resolution)})});
     const result = await response.json();
     if (preview && !keepOpen) byId('preview-dialog').close();
+    if (!keepOpen) clearClip();
     if (urlInput.value === submittedText && !keepOpen) {
       urlInput.value = '';
       updateLinkCount();
     }
-    const skipped = (result.skipped || 0) + duplicates;
+    const skipped = (result.skipped || 0) + outputCount(duplicates);
     const message = !result.added && skipped ? '相同的任务已在队列中。'
-      : `已加入 ${result.added} 个任务${skipped ? `，跳过 ${skipped} 个重复链接` : ''}。`;
+      : `已加入 ${result.added} 个任务${skipped ? `，跳过 ${skipped} 个重复任务` : ''}。`;
     if (keepOpen) display('preview-feedback', message);
     else notify(message);
     byId('search-jobs').value = '';

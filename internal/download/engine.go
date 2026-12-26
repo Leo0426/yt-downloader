@@ -282,9 +282,13 @@ func (e *Engine) RunWithTitle(ctx context.Context, rawURL, outDir string, tools 
 	if err != nil {
 		return r, err
 	}
+	return j.finish(m, stage, built)
+}
+
+func (j *job) finish(m media, stage, built string) (Result, error) {
 	record, err := j.store(m, built, j.filename(m))
 	if err != nil {
-		return r, err
+		return Result{}, err
 	}
 	if err = os.RemoveAll(stage); err != nil {
 		fmt.Fprintf(j.log, "清理临时下载文件: %v\n", err)

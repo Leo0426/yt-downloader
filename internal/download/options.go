@@ -8,6 +8,7 @@ import (
 
 // Options are captured when a task is queued so retries retain its settings.
 type Options struct {
+	ClipRange
 	Extras
 	OutputFormat   string `json:"format,omitempty"`
 	MaxResolution  int    `json:"maxResolution"`
@@ -31,9 +32,14 @@ func (o Options) Format() string {
 	return o.OutputFormat
 }
 
+func (o Options) SubtitlesOnly() bool { return o.Format() == "srt" }
+
 func (o Options) AudioOnly() bool { return o.Format() == "m4a" || o.Format() == "mp3" }
 
 func (o Options) Validate() error {
+	if err := o.ClipRange.Validate(); err != nil {
+		return err
+	}
 	if o.ExportIndex < 0 || o.ExportIndex > MaxPlaylistIndex {
 		return errors.New("列表序号无效")
 	}
@@ -44,6 +50,10 @@ func (o Options) Validate() error {
 	}
 	switch o.Format() {
 	case "mp4", "mkv", "m4a", "mp3":
+	case "srt":
+		if !validLanguage(o.SubtitleLanguages) {
+			return errors.New("每个 SRT 任务需指定一种字幕语言")
+		}
 	default:
 		return errors.New("请选择有效的输出格式")
 	}
@@ -62,6 +72,40 @@ func (o Options) Validate() error {
 	return o.Extras.validate()
 }
 
+// Outputs keeps one independently retriable file per job. Splitting follows
+// validation of the whole language list, including duplicate and count limits.
+func (o Options) Outputs(saveSubtitles bool) ([]Options, error) {
+	if !o.SubtitlesOnly() && !saveSubtitles {
+		return []Options{o}, o.Validate()
+	}
+	if o.AudioOnly() && saveSubtitles {
+		return nil, errors.New("仅视频任务可同时另存字幕")
+	}
+	if err := o.Extras.validate(); err != nil {
+		return nil, err
+	}
+	if o.SubtitleLanguages == "" {
+		return nil, errors.New("请先选择字幕语言")
+	}
+	var outputs []Options
+	if !o.SubtitlesOnly() {
+		if err := o.Validate(); err != nil {
+			return nil, err
+		}
+		outputs = append(outputs, o)
+	}
+	for _, code := range strings.Split(o.SubtitleLanguages, ",") {
+		sub := o
+		sub.OutputFormat, sub.CompatibleMP4, sub.MaxResolution = "srt", false, 0
+		sub.Extras = Extras{SubtitleLanguages: code, AutoSubtitles: o.AutoSubtitles}
+		if err := sub.Validate(); err != nil {
+			return nil, err
+		}
+		outputs = append(outputs, sub)
+	}
+	return outputs, nil
+}
+
 func ValidResolution(size int) bool {
 	switch size {
 	case 0, 480, 720, 1080, 1440, 2160:
@@ -71,7 +115,7 @@ func ValidResolution(size int) bool {
 }
 
 func (o Options) rendition() string {
-	if o.AudioOnly() {
+	if o.AudioOnly() || o.SubtitlesOnly() {
 		return ""
 	}
 	var parts []string
@@ -90,7 +134,10 @@ func (o Options) Profile() string {
 	if o.Format() != "mp4" {
 		profile = strings.TrimSpace(o.Format() + " " + profile)
 	}
-	if o.Metadata {
+	if o.Active() {
+		profile += " clip=" + o.label()
+	}
+	if o.Metadata && !o.SubtitlesOnly() {
 		profile += " tags"
 	}
 	if o.AudioOnly() {
@@ -117,18 +164,28 @@ func (j *job) extension() string      { return "." + j.options.Format() }
 func (j *job) objectFilename() string { return "video" + j.extension() }
 
 func (j *job) filename(m media) string {
-	stem := strings.TrimSuffix(filename(m), ".mp4")
+	var suffix string
 	if label := j.options.rendition(); label != "" {
-		stem += " (" + label + ")"
+		suffix += " (" + label + ")"
 	}
 	if j.options.AudioOnly() && j.options.AudioBitrate != 0 {
-		stem += " (" + strconv.Itoa(j.options.AudioBitrate) + "k)"
+		suffix += " (" + strconv.Itoa(j.options.AudioBitrate) + "k)"
 	}
-	if !j.options.AudioOnly() && j.options.SubtitleLanguages != "" {
-		stem += " (subs)"
+	if j.options.Active() {
+		suffix += " (" + j.options.label() + ")"
 	}
-	if j.options.Metadata {
-		stem += " (tags)"
+	if j.options.SubtitlesOnly() {
+		suffix += "." + strings.ToLower(j.options.SubtitleLanguages)
+	} else {
+		if !j.options.AudioOnly() && j.options.SubtitleLanguages != "" {
+			suffix += " (subs)"
+		}
+		if j.options.Metadata {
+			suffix += " (tags)"
+		}
 	}
-	return stem + j.extension()
+	// Leave room for list numbering and a collision suffix without truncating the ID.
+	suffix += j.extension()
+	m.Title = sanitize(m.Title, min(140, 236-len(suffix)-len(sanitize(m.ID, 64))-4))
+	return strings.TrimSuffix(filename(m), ".mp4") + suffix
 }

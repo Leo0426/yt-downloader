@@ -29,14 +29,17 @@ func (j *job) args() []string {
 		timeout = min(180, max(60, timeout*2))
 		retries = min(10, max(3, retries+2))
 	}
-	args := []string{"--ignore-config", "--no-playlist", "--playlist-end", "1", "--socket-timeout", strconv.Itoa(timeout), "--retries", strconv.Itoa(retries), "--fragment-retries", strconv.Itoa(retries), "--extractor-retries", strconv.Itoa(retries), "--abort-on-unavailable-fragments", "--cache-dir", filepath.Join(j.root, "extractor"), "--ffmpeg-location", j.tools.FFmpeg, "-f", format}
+	args := []string{"--ignore-config", "--no-playlist", "--playlist-end", "1", "--socket-timeout", strconv.Itoa(timeout), "--retries", strconv.Itoa(retries), "--fragment-retries", strconv.Itoa(retries), "--extractor-retries", strconv.Itoa(retries), "--abort-on-unavailable-fragments", "--cache-dir", filepath.Join(j.root, "extractor"), "--ffmpeg-location", j.tools.FFmpeg}
+	if !j.options.SubtitlesOnly() {
+		args = append(args, "-f", format)
+	}
 	switch j.options.RecoveryStrategy {
 	case "network":
 		args = append(args, "--retry-sleep", "http:exp=1:8", "--retry-sleep", "fragment:exp=1:8", "--retry-sleep", "extractor:exp=1:8")
 	case "ipv4":
 		args = append(args, "--force-ipv4")
 	}
-	if !j.options.AudioOnly() && j.options.MaxResolution > 0 {
+	if !j.options.AudioOnly() && !j.options.SubtitlesOnly() && j.options.MaxResolution > 0 {
 		args = append(args, "-S", "res:"+strconv.Itoa(j.options.MaxResolution))
 	}
 	if j.options.RateLimitKiB > 0 {
@@ -110,6 +113,11 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 	if err := json.Unmarshal(info, &selected); err != nil {
 		return "", err
 	}
+	if m.Duration > 0 && j.options.Active() {
+		if _, err := j.options.duration(m.Duration); err != nil {
+			return "", err
+		}
+	}
 	prefix := "source-" + digest(selected.Format)[:16]
 	// Pipe freshly resolved metadata directly to yt-dlp; signed URLs need not live on disk.
 	pathfile := filepath.Join(dir, "downloaded-path")
@@ -131,16 +139,24 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 			extra.tracks = append(extra.tracks, subtitleTrack{filepath.Join(dir, prefix+"."+lang+".srt"), lang})
 		}
 	}
-	if j.options.Metadata {
-		extra.metadata, err = writeMetadata(dir, m, selected)
-		if err != nil {
-			return "", err
-		}
+	if j.options.SubtitlesOnly() {
+		args = append(args, "--skip-download")
+		j.stage("下载并校验 SRT 字幕")
+	} else {
+		j.stage("下载媒体（自动续传）")
 	}
-	j.stage("下载媒体（自动续传）")
 	w := &progressLog{out: j.log, notify: j.progress}
 	if err := j.command(j.tools.YTDLP, args, bytes.NewReader(info), w, w); err != nil {
 		return "", err
+	}
+	for _, track := range extra.tracks {
+		if st, err := os.Lstat(track.path); err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
+			return "", fmt.Errorf("未能下载字幕 %s", track.language)
+		}
+	}
+	if j.options.SubtitlesOnly() {
+		dst := filepath.Join(dir, "prepared.srt")
+		return dst, j.options.writeSRT(j.ctx, extra.tracks[0].path, dst)
 	}
 	raw, err := os.ReadFile(pathfile)
 	if err != nil {
@@ -171,9 +187,28 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 		}
 		return "", errors.New("下载文件的时长不完整，重试将重新获取媒体")
 	}
-	for _, track := range extra.tracks {
-		if st, err := os.Lstat(track.path); err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
-			return "", fmt.Errorf("未能下载字幕 %s", track.language)
+	clip := j.options.ClipRange
+	if clip.Active() {
+		duration, _ := strconv.ParseFloat(probe.Format.Duration, 64)
+		if _, err := clip.duration(duration); err != nil {
+			return "", err
+		}
+		limit := int64(math.Round(duration * 1000))
+		if clip.EndMS == 0 || clip.EndMS > limit {
+			clip.EndMS = limit
+		}
+		for i, track := range extra.tracks {
+			dst := filepath.Join(dir, "trimmed."+track.language+".srt")
+			if err := clip.writeSRT(j.ctx, track.path, dst); err != nil {
+				return "", err
+			}
+			extra.tracks[i].path = dst
+		}
+	}
+	if j.options.Metadata {
+		extra.metadata, err = writeMetadata(dir, m, selected, clip)
+		if err != nil {
+			return "", err
 		}
 	}
 	return j.convert(path, dir, probe, extra)

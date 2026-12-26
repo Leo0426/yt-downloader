@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,15 +19,21 @@ const BatchLimit = 500
 const MaxPlaylistIndex = 100000
 
 // Preview never forwards the extractor's full metadata (headers, cookies, etc.).
+type PreviewChapter struct {
+	Title string `json:"title"`
+	ClipRange
+}
+
 type Preview struct {
-	Collection  bool          `json:"collection"`
-	Title       string        `json:"title"`
-	Items       []PreviewItem `json:"items"`
-	Skipped     int           `json:"skipped"`
-	More        bool          `json:"more"`
-	Subtitles   []string      `json:"subtitles,omitempty"`
-	Automatic   []string      `json:"automatic,omitempty"`
-	Resolutions []int         `json:"resolutions,omitempty"`
+	Chapters    []PreviewChapter `json:"chapters,omitempty"`
+	Collection  bool             `json:"collection"`
+	Title       string           `json:"title"`
+	Items       []PreviewItem    `json:"items"`
+	Skipped     int              `json:"skipped"`
+	More        bool             `json:"more"`
+	Subtitles   []string         `json:"subtitles,omitempty"`
+	Automatic   []string         `json:"automatic,omitempty"`
+	Resolutions []int            `json:"resolutions,omitempty"`
 }
 
 type PreviewItem struct {
@@ -107,7 +114,8 @@ func parsePreview(data []byte, source string, start int) (Preview, error) {
 		previewEntry
 		Entries []*previewEntry `json:"entries"`
 		subtitleSources
-		Formats []struct{ Width, Height int } `json:"formats"`
+		Chapters []chapter                     `json:"chapters"`
+		Formats  []struct{ Width, Height int } `json:"formats"`
 	}
 	if json.Unmarshal(data, &doc) != nil || (doc.Entries == nil && doc.Title == "" && doc.URL == "" && doc.Webpage == "") {
 		return Preview{}, errors.New("无法读取预览结果")
@@ -121,6 +129,18 @@ func parsePreview(data []byte, source string, start int) (Preview, error) {
 		doc.Entries = []*previewEntry{&doc.previewEntry}
 		p.Subtitles = languageList(doc.Subtitles)
 		p.Automatic = languageList(doc.Automatic)
+		for _, ch := range doc.Chapters {
+			if doc.Duration > 0 {
+				ch.End = min(ch.End, doc.Duration)
+			}
+			clip := ClipRange{int64(math.Round(ch.Start * 1000)), int64(math.Round(ch.End * 1000))}
+			if clip.EndMS > 0 && clip.Validate() == nil {
+				p.Chapters = append(p.Chapters, PreviewChapter{previewTitle(ch.Title), clip})
+			}
+			if len(p.Chapters) == BatchLimit {
+				break
+			}
+		}
 		for _, f := range doc.Formats {
 			if size := min(f.Width, f.Height); size > 0 {
 				p.Resolutions = append(p.Resolutions, size)

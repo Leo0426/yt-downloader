@@ -145,6 +145,10 @@ func (a *application) jobFileRelative(j job) (string, bool) {
 	}
 	switch strings.ToLower(filepath.Ext(j.Path)) {
 	case ".mp4", ".mkv", ".mp3", ".m4a":
+	case ".srt":
+		if !j.Options.SubtitlesOnly() {
+			return "", false
+		}
 	default:
 		return "", false
 	}

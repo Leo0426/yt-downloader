@@ -105,7 +105,7 @@ func TestMetadataChapterAndAudioBitrate(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	tags, err := writeMetadata(dir, media{Title: "A=B;#\n[CHAPTER]"}, sourceDetails{Uploader: "Tester", Chapters: []chapter{{"Part 1", 0, 0.5}, {"Part 2", 0.5, 1}}})
+	tags, err := writeMetadata(dir, media{Title: "A=B;#\n[CHAPTER]"}, sourceDetails{Uploader: "Tester", Chapters: []chapter{{"Part 1", 0, 0.5}, {"Part 2", 0.5, 1}}}, ClipRange{})
 	if err != nil {
 		t.Fatal(err)
 	}

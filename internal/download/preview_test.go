@@ -71,3 +71,10 @@ func TestPreviewOfflineHTMLPlaylist(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+func TestPreviewChapterRanges(t *testing.T) {
+	p, err := parsePreview([]byte(`{"title":"movie","duration":12.5,"chapters":[{"title":"one","start_time":0,"end_time":3.725},{"title":"bad","start_time":5,"end_time":4},{"title":"two","start_time":3.725,"end_time":13,"unrelated":"secret"},{"title":"beyond","start_time":14,"end_time":18}]}`), "https://example.test/movie", 1)
+	if err != nil || len(p.Chapters) != 2 || p.Chapters[1].Title != "two" || p.Chapters[1].StartMS != 3725 || p.Chapters[1].EndMS != 12500 {
+		t.Fatal(p, err)
+	}
+}

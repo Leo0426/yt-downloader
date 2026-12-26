@@ -213,3 +213,67 @@ func TestCancelPreviewReleasesSlotWithoutCreatingJobs(t *testing.T) {
 		t.Fatal("preview mutated queue or retained slot")
 	}
 }
+
+func TestBatchClipAndSeparateSubtitleJobs(t *testing.T) {
+	a := bareApp(t)
+	batch := jobBatch{URLs: []string{"https://example.test/movie"}, Format: "mp4", Extras: &download.Extras{SubtitleLanguages: "en,zh", AutoSubtitles: true, Metadata: true}, SaveSubtitles: true, ClipRange: download.ClipRange{StartMS: 1234, EndMS: 5678}}
+	submit := func(b jobBatch, want, dupe int) {
+		t.Helper()
+		added, skipped, err := a.addBatch(adminActor, b)
+		if err != nil || added != want || skipped != dupe {
+			t.Fatalf("added %d skipped %d err %v", added, skipped, err)
+		}
+	}
+	submit(batch, 3, 0)
+	submit(batch, 0, 3)
+	batch.Format = "srt"
+	batch.SaveSubtitles = false
+	submit(batch, 0, 2)
+	batch.StartMS = 0
+	submit(batch, 2, 0)
+	if a.Jobs[0].Options.SubtitleLanguages != "en,zh" || !a.Jobs[0].Options.Metadata || a.Jobs[1].Options.Metadata ||
+		a.Jobs[1].Options.Format() != "srt" || a.Jobs[1].Options.SubtitleLanguages != "en" || a.Jobs[2].Options.SubtitleLanguages != "zh" ||
+		!a.Jobs[2].Options.AutoSubtitles || a.Jobs[2].Options.StartMS != 1234 || a.Preferences.Download.Active() {
+		t.Fatal(a.Jobs)
+	}
+	if err := a.action(adminActor, a.Jobs[2].ID, "cancel"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.action(adminActor, a.Jobs[2].ID, "retry"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(a.root, "queue.json"))
+	var stored state
+	if err != nil || json.Unmarshal(data, &stored) != nil || len(stored.Jobs) != 5 || stored.Jobs[2].Options != a.Jobs[2].Options {
+		t.Fatal(err, string(data))
+	}
+	batch.URLs = make([]string, 251)
+	for i := range batch.URLs {
+		batch.URLs[i] = "https://example.test/another"
+	}
+	if _, _, err := a.addBatch(adminActor, batch); err == nil {
+		t.Fatal("over 500 outputs")
+	}
+	batch.URLs = []string{"https://example.test/other"}
+	for _, langs := range []string{"", "en,EN", "en,fr,es,zh", "a.*"} {
+		batch.Extras.SubtitleLanguages = langs
+		if _, _, err := a.addBatch(adminActor, batch); err == nil || len(a.Jobs) != 5 {
+			t.Fatal(langs, err, a.Jobs)
+		}
+	}
+	batch.Extras.SubtitleLanguages = "en"
+	batch.EndMS = -1
+	if _, _, err := a.addBatch(adminActor, batch); err == nil || len(a.Jobs) != 5 {
+		t.Fatal("invalid times accepted")
+	}
+	p := defaultPreferences()
+	p.Download.StartMS = 1
+	if p.validate() == nil {
+		t.Fatal("silently clipped every future job")
+	}
+	p.Download.StartMS = 0
+	p.Download.OutputFormat, p.Download.SubtitleLanguages = "srt", "en"
+	if p.validate() == nil {
+		t.Fatal("per-batch subtitle format accepted as default")
+	}
+}

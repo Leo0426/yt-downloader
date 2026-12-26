@@ -234,13 +234,15 @@ func (a *application) outputDirectory(out string) (string, error) {
 }
 
 type jobBatch struct {
-	URLs       []string               `json:"urls"`
-	Items      []download.PreviewItem `json:"items"`
-	Numbered   bool                   `json:"numbered"`
-	OutDir     string                 `json:"outDir"`
-	Resolution *int                   `json:"resolution"`
-	Format     string                 `json:"format"`
-	Extras     *download.Extras       `json:"extras"`
+	download.ClipRange
+	SaveSubtitles bool                   `json:"saveSubtitles"`
+	URLs          []string               `json:"urls"`
+	Items         []download.PreviewItem `json:"items"`
+	Numbered      bool                   `json:"numbered"`
+	OutDir        string                 `json:"outDir"`
+	Resolution    *int                   `json:"resolution"`
+	Format        string                 `json:"format"`
+	Extras        *download.Extras       `json:"extras"`
 }
 
 func (a *application) add(actor identityPrincipal, raw []string, out string, resolution *int, format string) (int, int, error) {
@@ -289,19 +291,24 @@ func (a *application) addBatch(actor identityPrincipal, batch jobBatch) (int, in
 	if batch.Extras != nil {
 		options.Extras = *batch.Extras
 	}
-	if err := options.Validate(); err != nil {
+	options.ClipRange = batch.ClipRange
+	outputs, err := options.Outputs(batch.SaveSubtitles)
+	if err != nil {
 		return 0, 0, err
+	}
+	if len(outputs)*len(items) > download.BatchLimit {
+		return 0, 0, errors.New("本批次含独立字幕的成品总数超过 500，请减少条目或语言后分批提交")
 	}
 	// Only active entries suppress submissions. Finished entries must be revalidated by the engine.
 	type target struct {
-		url   string
-		index int
+		url     string
+		index   int
+		profile string
 	}
 	seen := map[target]bool{}
-	profile := options.Profile()
 	for _, j := range a.Jobs {
-		if j.OwnerID == actor.ID && j.OutDir == out && j.Options.Profile() == profile && (j.Status == "queued" || j.Status == "running" || j.Status == "paused") {
-			seen[target{j.URL, j.PlaylistIndex}] = true
+		if j.OwnerID == actor.ID && j.OutDir == out && (j.Status == "queued" || j.Status == "running" || j.Status == "paused") {
+			seen[target{j.URL, j.PlaylistIndex, j.Options.Profile()}] = true
 		}
 	}
 	var pending []job
@@ -321,22 +328,24 @@ func (a *application) addBatch(actor identityPrincipal, batch jobBatch) (int, in
 		if err != nil {
 			return 0, 0, err
 		}
-		key := target{u, index}
-		if seen[key] {
-			skipped++
-			continue
+		for _, options := range outputs {
+			key := target{u, index, options.Profile()}
+			if seen[key] {
+				skipped++
+				continue
+			}
+			seen[key] = true
+			var idBytes [12]byte
+			if _, err = rand.Read(idBytes[:]); err != nil {
+				return 0, 0, err
+			}
+			id := hex.EncodeToString(idBytes[:])
+			pending = append(pending, job{
+				OwnerID: actor.ID, ID: id, URL: u, OutDir: out, Status: "queued", Options: options,
+				Title: strings.TrimSpace(item.Title), PlaylistIndex: index,
+				Created: time.Now().Format(time.RFC3339), Log: filepath.Join(a.root, "logs", id+".log"),
+			})
 		}
-		seen[key] = true
-		var idBytes [12]byte
-		if _, err = rand.Read(idBytes[:]); err != nil {
-			return 0, 0, err
-		}
-		id := hex.EncodeToString(idBytes[:])
-		pending = append(pending, job{
-			OwnerID: actor.ID, ID: id, URL: u, OutDir: out, Status: "queued", Options: options,
-			Title: strings.TrimSpace(item.Title), PlaylistIndex: index,
-			Created: time.Now().Format(time.RFC3339), Log: filepath.Join(a.root, "logs", id+".log"),
-		})
 	}
 	previous := a.state
 	a.Jobs = append(a.Jobs, pending...)
@@ -738,7 +747,7 @@ func (a *application) runJob(ctx context.Context, j job) {
 		current.Path = result.Path
 		if result.Cached {
 			current.Status = "cached"
-			current.Message = "已复用本地视频"
+			current.Message = "已复用本地文件"
 		}
 	case a.ctx.Err() != nil:
 		current.Status = "queued"

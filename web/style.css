@@ -368,3 +368,15 @@ dialog::backdrop { background: rgb(15 12 10 / 52%); }
 }
 #preview-number-label { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 10px 0; }
 #preview-feedback { margin-top: 8px; color: var(--ok); font-size: 13px; }
+
+.clip-controls { margin-top: 10px; border-top: 1px solid var(--line); gap: 8px 14px; }
+.clip-controls input { width: 108px; font-variant-numeric: tabular-nums; }
+#clip-help { margin-top: 6px; font-size: 12px; }
+#clip-length, .job-clip { font-variant-numeric: tabular-nums; color: var(--accent); font-size: 12px; overflow-wrap: anywhere; }
+#clip-length.invalid { color: var(--danger); }
+#chapter-label { font-size: 13px; padding-block: 6px 10px; }
+#preview-chapter { flex: 1; }
+@media (max-width: 490px) {
+  .clip-controls label { flex: 1 1 108px; min-width: 0; }
+  .clip-controls input { flex: 1; width: 70px; }
+}

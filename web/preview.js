@@ -2,17 +2,73 @@
 
 let customBatchOptions = false;
 
+function batchFormat() {
+  return byId('batch-format').value || state.preferences?.download?.format || 'mp4';
+}
+
+function parseClipTime(input) {
+  const text = input.trim().replaceAll('：', ':');
+  if (!text) return 0;
+  if (!/^(?:\d+:){0,2}\d+(?:\.\d{1,3})?$/.test(text)) return NaN;
+  const [clock, fraction = ''] = text.split('.');
+  const parts = clock.split(':');
+  if (parts.slice(1).some(n => n.length > 2 || Number(n) >= 60)) return NaN;
+  return parts.reduce((s, n) => s * 60 + Number(n), 0) * 1000 + Number(fraction.padEnd(3, '0'));
+}
+
+function clockTime(ms = 0) {
+  const time = previewDuration(ms / 1000) || '0:00';
+  const fraction = String(ms % 1000).padStart(3, '0').replace(/0+$/, '');
+  return fraction ? time + '.' + fraction : time;
+}
+
+function clipLabel({startMs, endMs}) {
+  return clockTime(startMs) + ' – ' + (endMs ? clockTime(endMs) : '结尾');
+}
+
+function readClip(items = []) {
+  const startMs = parseClipTime(byId('clip-start').value);
+  const endText = byId('clip-end').value.trim();
+  const endMs = parseClipTime(endText);
+  const limit = 3600000000;
+  if (!Number.isSafeInteger(startMs) || startMs >= limit) return {error: '起点时间无效，请输入秒数或时分秒。', field: 'clip-start'};
+  if (!Number.isSafeInteger(endMs) || endMs > limit) return {error: '终点时间无效，请输入秒数或时分秒。', field: 'clip-end'};
+  if (endText && endMs <= startMs) return {error: '终点必须晚于起点，留空可截到结尾。', field: 'clip-end'};
+  const bad = items.find(item => item.duration > 0 && startMs >= item.duration * 1000);
+  if (bad) return {error: '起点超出第 ' + bad.index + ' 项的时长。', field: 'clip-start'};
+  return {startMs, endMs};
+}
+
+function clearClip() {
+  display(byId('preview-dialog').open ? 'preview-error' : 'input-error', '');
+  byId('clip-start').value = byId('clip-end').value = '';
+  byId('preview-chapter').value = '';
+  syncBatchOptions();
+}
+
+function separateSubtitles() {
+  return !isAudioFormat(batchFormat()) && batchFormat() !== 'srt' && byId('batch-separate').checked;
+}
+
+function outputCount(count) {
+  const languages = batchExtras().subtitleLanguages.split(',').filter(Boolean).length;
+  if (batchFormat() === 'srt') return count * Math.max(1, languages);
+  return count * (separateSubtitles() ? languages + 1 : 1);
+}
+
 function batchExtras() {
-  const audio = byId('batch-quality').disabled;
+  const audio = isAudioFormat(batchFormat());
   return {
     subtitleLanguages: audio ? '' : languageInput('batch-subtitles'),
     autoSubtitles: !audio && byId('batch-auto').checked,
-    metadata: byId('batch-metadata').checked,
+    metadata: batchFormat() !== 'srt' && byId('batch-metadata').checked,
     audioBitrate: audio ? Number(byId('batch-bitrate').value) : 0,
   };
 }
 
-function syncBatchOptions(audio) {
+function syncBatchOptions() {
+  const audio = isAudioFormat(batchFormat());
+  const srt = batchFormat() === 'srt';
   const defaults = state.preferences?.download || {};
   if (!customBatchOptions) {
     const field = byId('batch-subtitles');
@@ -23,25 +79,41 @@ function syncBatchOptions(audio) {
   }
   for (const id of ['subtitle-label', 'auto-label', 'subtitle-help']) byId(id).hidden = audio;
   byId('bitrate-label').hidden = !audio;
+  byId('metadata-label').hidden = srt;
+  byId('separate-label').hidden = srt || audio;
+  byId('subtitle-caption').textContent = srt ? '字幕语言' : '嵌入字幕';
+  byId('subtitle-help').textContent = srt ? '填写 1 到 3 种语言，逗号分隔。每种语言生成一个 SRT 文件，仅下载字幕。'
+    : '留空不嵌入。最多 3 种语言，用逗号分隔。缺少所选语言时对应任务会失败。';
+  const clip = readClip();
+  const cutting = !!(clip.startMs || clip.endMs);
+  byId('clip-reset').disabled = !byId('clip-start').value && !byId('clip-end').value;
+  byId('clip-length').textContent = clip.error || (clip.endMs ? '时长 ' + clockTime(clip.endMs - clip.startMs) : '');
+  byId('clip-length').classList.toggle('invalid', !!clip.error);
   const extra = batchExtras();
   const options = [audio ? (extra.audioBitrate ? extra.audioBitrate + ' kbps' : '自动码率')
-    : extra.subtitleLanguages ? '字幕 ' + extra.subtitleLanguages : '不嵌入字幕',
+    : extra.subtitleLanguages ? '字幕 ' + extra.subtitleLanguages : srt ? '待选语言' : '不嵌入字幕',
+    separateSubtitles() && '另存 SRT',
+    clip.error ? '时间待修正' : cutting && '截取 ' + clipLabel(clip),
     extra.subtitleLanguages && extra.autoSubtitles && '允许自动字幕', extra.metadata && '媒体信息'];
   byId('batch-summary').textContent = options.filter(Boolean).join(' · ');
-  byId('reset-batch').disabled = !customBatchOptions;
+  byId('reset-batch').disabled = !customBatchOptions && byId('clip-reset').disabled;
   const codes = extra.subtitleLanguages.toLowerCase().split(',');
   for (const button of byId('preview-languages').querySelectorAll('[data-language]')) {
     button.setAttribute('aria-pressed', String(codes.includes(button.dataset.language.toLowerCase())));
   }
 }
 
-byId('batch-options').addEventListener('input', () => {
-  customBatchOptions = true;
-  syncBatchOptions(byId('batch-quality').disabled);
+byId('batch-options').addEventListener('input', event => {
+  display(byId('preview-dialog').open ? 'preview-error' : 'input-error', '');
+  if (event.target.id.startsWith('clip-')) byId('preview-chapter').value = '';
+  else customBatchOptions = true;
+  syncBatchOptions();
 });
+byId('clip-reset').addEventListener('click', clearClip);
 byId('reset-batch').addEventListener('click', () => {
   customBatchOptions = false;
-  syncBatchOptions(byId('batch-quality').disabled);
+  byId('batch-separate').checked = false;
+  clearClip();
 });
 
 function previewDuration(seconds) {
@@ -62,6 +134,17 @@ function initPreview() {
   const languages = byId('preview-languages');
   let source, controller, start, wasOpen, more;
   let rows = [];
+  const chapter = byId('preview-chapter');
+  let chapters = [];
+  chapter.addEventListener('change', () => {
+    display('preview-error', '');
+    const choice = chapters[chapter.value];
+    if (!choice) return clearClip();
+    byId('clip-start').value = clockTime(choice.startMs);
+    byId('clip-end').value = clockTime(choice.endMs);
+    options.open = true;
+    syncBatchOptions();
+  });
 
   function syncChecks() {
     const visible = rows.filter(row => !row.label.hidden);
@@ -70,13 +153,18 @@ function initPreview() {
     all.indeterminate = checked > 0 && checked < visible.length;
     all.disabled = !visible.length;
     const count = rows.filter(row => row.check.checked).length;
-    submit.disabled = !count || pendingSubmission;
+    const outputs = outputCount(count);
+    submit.disabled = !count || outputs > 500 || pendingSubmission;
+    display('preview-limit', outputs > 500 ? '共 ' + outputs + ' 个任务，单批上限为 500，请减少勾选数量或字幕语言。' : '');
     const action = more ? '加入并翻页' : '加入队列';
-    submit.textContent = count ? action + '（' + count + '）' : action;
+    submit.textContent = count ? action + '（' + outputs + '）' : action;
   }
 
+  options.addEventListener('input', () => { if (dialog.open) syncChecks(); });
+  byId('reset-batch').addEventListener('click', () => { if (dialog.open) syncChecks(); });
+
   function showLanguages(label, codes, automatic) {
-    if (!codes?.length || byId('batch-quality').disabled) return;
+    if (!codes?.length || isAudioFormat(batchFormat())) return;
     const group = element('div', 'language-group');
     group.append(element('span', 'help', label));
     for (const code of codes) {
@@ -127,6 +215,7 @@ function initPreview() {
       const data = await response.json();
       if (probe.signal.aborted || !dialog.open) return;
       more = data.more;
+      byId('preview-tools').hidden = !data.collection;
       byId('preview-heading').textContent = data.title || '预览与选集';
       const info = [data.items.length + ' 项可选', data.skipped && '跳过 ' + data.skipped + ' 个重复或不可用条目',
         data.more && '还有下一页', data.resolutions?.length && '源画质 ' + data.resolutions.map(n => n + 'p').join(' / ')];
@@ -148,7 +237,11 @@ function initPreview() {
       showLanguages('自动字幕', data.automatic?.filter(code => !data.subtitles?.includes(code)), true);
       byId('preview-number-label').hidden = !data.collection;
       byId('preview-options').append(options);
-      syncBatchOptions(byId('batch-quality').disabled);
+      chapters = data.chapters || [];
+      byId('chapter-label').hidden = !chapters.length;
+      chapter.replaceChildren(new Option('选择一个章节…', ''), ...chapters.map((ch, i) =>
+        new Option((i + 1) + ' · ' + (ch.title || '未命名') + '  ' + clipLabel(ch), i)));
+      syncBatchOptions();
       byId('preview-results').hidden = false;
       byId('preview-pagination').hidden = !data.more && start === 1;
       byId('previous-items').disabled = start === 1;
