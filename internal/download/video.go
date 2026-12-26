@@ -224,7 +224,11 @@ func (j *job) fetch(m media, info json.RawMessage, dir string) (string, error) {
 			return "", err
 		}
 	}
-	return j.convert(path, dir, probe, extra)
+	dst, err := j.convert(path, dir, probe, extra)
+	if err == nil && len(extra.tracks) > 0 {
+		j.cacheCaptions(m, selected.subtitleSources, extra.tracks, dir)
+	}
+	return dst, err
 }
 
 type stream struct {

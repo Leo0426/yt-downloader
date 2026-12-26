@@ -22,21 +22,23 @@ import (
 )
 
 type job struct {
-	PlaylistIndex int               `json:"playlistIndex,omitempty"`
-	OwnerID       string            `json:"ownerId,omitempty"`
-	Title         string            `json:"title,omitempty"`
-	ID            string            `json:"id"`
-	URL           string            `json:"url"`
-	OutDir        string            `json:"outDir"`
-	Status        string            `json:"status"`
-	Message       string            `json:"message"`
-	Path          string            `json:"path"`
-	Log           string            `json:"log"`
-	Created       string            `json:"created"`
-	Options       download.Options  `json:"options"`
-	Failure       *download.Failure `json:"failure,omitempty"`
-	AIRetry       *assistedRetry    `json:"aiRetry,omitempty"`
-	AINote        string            `json:"aiNote,omitempty"`
+	// Companion SRT jobs can reuse the video's caption download when it finishes.
+	SubtitleSourceID string            `json:"subtitleSourceId,omitempty"`
+	PlaylistIndex    int               `json:"playlistIndex,omitempty"`
+	OwnerID          string            `json:"ownerId,omitempty"`
+	Title            string            `json:"title,omitempty"`
+	ID               string            `json:"id"`
+	URL              string            `json:"url"`
+	OutDir           string            `json:"outDir"`
+	Status           string            `json:"status"`
+	Message          string            `json:"message"`
+	Path             string            `json:"path"`
+	Log              string            `json:"log"`
+	Created          string            `json:"created"`
+	Options          download.Options  `json:"options"`
+	Failure          *download.Failure `json:"failure,omitempty"`
+	AIRetry          *assistedRetry    `json:"aiRetry,omitempty"`
+	AINote           string            `json:"aiNote,omitempty"`
 }
 type state struct {
 	Collections []savedCollection `json:"collections,omitempty"`
@@ -308,10 +310,10 @@ func (a *application) addBatch(actor identityPrincipal, batch jobBatch) (int, in
 		index   int
 		profile string
 	}
-	seen := map[target]bool{}
+	seen := map[target]string{}
 	for _, j := range a.Jobs {
 		if j.OwnerID == actor.ID && j.OutDir == out && (j.Status == "queued" || j.Status == "running" || j.Status == "paused") {
-			seen[target{j.URL, j.PlaylistIndex, j.Options.Profile()}] = true
+			seen[target{j.URL, j.PlaylistIndex, j.Options.Profile()}] = j.ID
 		}
 	}
 	var pending []job
@@ -331,23 +333,31 @@ func (a *application) addBatch(actor identityPrincipal, batch jobBatch) (int, in
 		if err != nil {
 			return 0, 0, err
 		}
+		var sourceID string
 		for _, options := range outputs {
 			key := target{u, index, options.Profile()}
-			if seen[key] {
+			if existing := seen[key]; existing != "" {
+				if !options.SubtitlesOnly() {
+					sourceID = existing
+				}
 				skipped++
 				continue
 			}
-			seen[key] = true
 			var idBytes [12]byte
 			if _, err = rand.Read(idBytes[:]); err != nil {
 				return 0, 0, err
 			}
 			id := hex.EncodeToString(idBytes[:])
+			seen[key] = id
 			pending = append(pending, job{
-				OwnerID: actor.ID, ID: id, URL: u, OutDir: out, Status: "queued", Options: options,
+				SubtitleSourceID: sourceID,
+				OwnerID:          actor.ID, ID: id, URL: u, OutDir: out, Status: "queued", Options: options,
 				Title: strings.TrimSpace(item.Title), PlaylistIndex: index,
 				Created: time.Now().Format(time.RFC3339), Log: filepath.Join(a.root, "logs", id+".log"),
 			})
+			if !options.SubtitlesOnly() {
+				sourceID = id
+			}
 		}
 	}
 	previous := a.state
@@ -622,7 +632,9 @@ func (a *application) loop() {
 		if !a.Paused && !a.maintenanceQueued && len(a.active) < a.Preferences.Concurrency {
 			for i := range a.Jobs {
 				// A rapid resume may be queued while its previous process is still stopping.
-				if a.Jobs[i].Status == "queued" && a.active[a.Jobs[i].ID] == nil {
+				// The video precedes its companions. If it fails, is paused, or
+				// is removed, the subtitle jobs can still fetch independently.
+				if a.Jobs[i].Status == "queued" && a.active[a.Jobs[i].ID] == nil && a.active[a.Jobs[i].SubtitleSourceID] == nil {
 					a.Jobs[i].Status = "running"
 					a.Jobs[i].Message = "检查工具和缓存"
 					next = a.Jobs[i]

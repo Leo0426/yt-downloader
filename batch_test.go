@@ -225,6 +225,9 @@ func TestBatchClipAndSeparateSubtitleJobs(t *testing.T) {
 		}
 	}
 	submit(batch, 3, 0)
+	if a.Jobs[0].SubtitleSourceID != "" || a.Jobs[1].SubtitleSourceID != a.Jobs[0].ID || a.Jobs[2].SubtitleSourceID != a.Jobs[0].ID {
+		t.Fatal("unexpected subtitle grouping")
+	}
 	submit(batch, 0, 3)
 	batch.Format = "srt"
 	batch.SaveSubtitles = false

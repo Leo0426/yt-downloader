@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -163,5 +164,53 @@ func TestAutomaticSubtitlesRequireExplicitOptIn(t *testing.T) {
 	out, err := exec.Command(tools.FFmpeg, "-loglevel", "error", "-i", dst, "-map", "0:s:0", "-f", "srt", "-").Output()
 	if err != nil || !bytes.Contains(out, []byte("Automatic text")) {
 		t.Fatal(err, string(out))
+	}
+}
+
+func TestEmbeddedSubtitlesCanBeSavedWithoutFetchingTwice(t *testing.T) {
+	tools := binaries(t)
+	file := fixture(t, tools)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/page":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<html><title>Saved</title><video src="sample.mp4"><track kind="subtitles" srclang="zh-Hans" src="zh.vtt"/></video></html>`)
+		case "/sample.mp4":
+			http.ServeFile(w, r, file)
+		case "/zh.vtt":
+			w.Header().Set("Content-Type", "text/vtt")
+			fmt.Fprint(w, "WEBVTT\n\n00:00:00.100 --> 00:00:00.800\nTest 字幕\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	ctx := context.Background()
+	engine := New(t.TempDir())
+	raw := server.URL + "/page"
+	opts := DefaultOptions()
+	opts.ClipRange = ClipRange{StartMS: 200, EndMS: 700}
+	opts.SubtitleLanguages = "zh,zh-Hans"
+	if _, err := engine.Run(ctx, raw, t.TempDir(), tools, nil, nil, opts); err != nil {
+		t.Fatal(err)
+	}
+	server.Close()
+	outputs, err := opts.Outputs(true)
+	if err != nil || len(outputs) != 3 {
+		t.Fatal(outputs, err)
+	}
+	for _, o := range outputs[1:] {
+		result, hit, err := engine.TryCached(ctx, raw, t.TempDir(), nil, nil, o)
+		if err != nil || !hit {
+			t.Fatal("wanted offline SRT", o, err)
+		}
+		b, err := os.ReadFile(result.Path)
+		if err != nil || !strings.Contains(string(b), "00:00:00,000 --> 00:00:00,500\nTest 字幕") {
+			t.Fatal(result, err, string(b))
+		}
+		o.ClipRange = ClipRange{}
+		if _, hit, err := engine.TryCached(ctx, raw, t.TempDir(), nil, nil, o); err != nil || hit {
+			t.Fatal("clip must not poison full-length SRT", err)
+		}
 	}
 }

@@ -316,3 +316,51 @@ func (j *job) publish(m media, rec record) (string, error) {
 		return path, nil
 	}
 }
+
+// Keep the same timed text used for embedding, keyed by the requested
+// language (which may be less specific than the actual source code).
+// A cache write failure must not invalidate a successfully converted video.
+func (j *job) cacheCaptions(m media, sources subtitleSources, tracks []subtitleTrack, dir string) {
+	outputs, err := j.options.Outputs(true)
+	if err != nil {
+		return
+	}
+	for _, options := range outputs[1:] {
+		codes, err := options.selectSubtitles(sources)
+		if err != nil || len(codes) != 1 {
+			continue
+		}
+		for _, track := range tracks {
+			if track.language != codes[0] {
+				continue
+			}
+			caption := *j
+			caption.options = options
+			if err := caption.cacheCaption(m, track.path, dir); err != nil {
+				fmt.Fprintf(j.log, "无法复用独立字幕 %s: %v\n", track.language, err)
+			}
+			break
+		}
+	}
+}
+
+func (j *job) cacheCaption(m media, path, dir string) error {
+	unlock, err := j.lockMedia(m)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if rec, ok := j.readRecord(m); ok && verified(j.ctx, j.objectPath(m), rec) {
+		return nil
+	}
+	// Clipped tracks have already been normalized and rebased for the muxer.
+	if !j.options.Active() {
+		dst := filepath.Join(dir, "caption.srt")
+		if err := (ClipRange{}).writeSRT(j.ctx, path, dst); err != nil {
+			return err
+		}
+		path = dst
+	}
+	_, err = j.store(m, path, j.filename(m))
+	return err
+}

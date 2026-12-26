@@ -198,7 +198,7 @@ function makeJobRow(job) {
   row.setAttribute('aria-labelledby', title.id);
   title.title = name;
   const mark = element('span', 'media-mark');
-  mark.append(icon(audio ? 'music' : format === 'srt' ? 'log' : 'film'));
+  mark.append(icon(audio ? 'music' : format === 'srt' ? 'captions' : 'film'));
   const created = new Date(job.created);
   const date = Number.isFinite(created.getTime()) ? jobDate.format(created) : '';
   const owner = hasPermission('jobs.viewAll') ? job.ownerName || (job.ownerId ? '已删除用户' : '历史任务') : '';
@@ -267,6 +267,9 @@ function makeJobRow(job) {
       link.setAttribute('aria-label', '下载文件 · ' + name);
       actions.append(link);
     } else actions.append(action('open', format === 'srt' ? '打开字幕' : '播放'), action('reveal', '打开目录', 'folder'));
+    if (subs && hasPermission('jobs.create')) {
+      actions.append(action('save-srt', '另存字幕为 SRT · ' + subs, 'captions'));
+    }
   }
   if (control && hasPermission('jobs.ai') && job.status === 'failed') actions.append(action('ai-retry', 'AI 辅助下载'));
   if (control && (job.status === 'failed' || job.status === 'canceled')) actions.append(action('retry', '重试', job.status === 'failed' ? 'undo' : ''));
@@ -668,6 +671,28 @@ byId('jobs').addEventListener('click', async event => {
   const name = button.dataset.action;
   const job = state.jobs.find(item => item.id === id);
   if (!job) return;
+  if (name === 'save-srt') {
+    const {subtitleLanguages, autoSubtitles, startMs, endMs} = job.options;
+    if (!confirm('将 ' + subtitleLanguages + ' 字幕另存为独立 SRT，保存到当前默认目录？缓存不可用时会重新请求字幕。')) return;
+    button.disabled = true;
+    try {
+      const response = await request('/api/jobs', {
+        items: [{url: job.url, title: job.title || '', index: job.playlistIndex || 0}],
+        numbered: !!job.playlistIndex, format: 'srt', startMs, endMs,
+        extras: {subtitleLanguages, autoSubtitles},
+      });
+      const {added} = await response.json();
+      if (added) setFilter('all');
+      notify(added ? '已加入 ' + added + ' 个独立字幕任务。' : '对应的字幕任务已在队列中。');
+      await refreshing;
+      await refresh();
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
   if (name === 'delete') {
     deleteDialog.dataset.jobId = id;
     byId('delete-job-name').textContent = button.closest('.job-row').querySelector('.job-title').textContent;
