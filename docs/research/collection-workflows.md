@@ -36,6 +36,18 @@
 - 音轨语言应同时影响[源格式选择][fetch]、[最终轨道映射][convert]和[缓存标识][opts]。测试选中第二条、请求语言缺失、无语言标签及纯音频输出。参照 [4K 的两种模式][4k-audio]，区分用户明确指定的语言和允许回退的偏好。
 - 订阅建议按账户保存来源、首次范围、选项快照、已见 ID、检查时间及错误。支持停用和手动检查，入队前复核权限。测试重启去重、私密转公开和短时间新增超过扫描窗口的情形。[MeTube 对扫描上限和可见性的说明][m-subscribe]提示固定扫描窗口可能漏项，需提供补扫或明确显示范围。
 
+## 本轮实现与可复核边界
+
+| 工作流 | 实现与验证 |
+| --- | --- |
+| 截取与分章 | [单段时间轴](../../internal/download/clip.go)使用整数毫秒，终点超过实测时长时截到结尾。用 [四种格式的非关键帧测试](../../internal/download/clip_test.go)核对时长、字幕和章节。针对整片拆分，[章节导出器](../../internal/download/chapters.go)复用一份源媒体，把逐章校验过的成品打入 ZIP，仍然对应一个队列任务。[三章样片测试](../../internal/download/chapters_test.go)覆盖跨章字幕和没有对白的章节。 |
+| 字幕 | [仅取字幕][fetch]、[视频与独立字幕一同入队][app]均已实现。已完成视频旁可再次另存文字字幕，优先复用[嵌入时保留的 SRT 缓存](../../internal/download/cache.go)，缓存缺失时重新向来源申请字幕。该入口没有直接读取任意本地成品的功能。[离线恢复验证](../../internal/download/extras_test.go) |
+| Web 批量取回 | [服务端](../../archive.go)先按账户和文件权限检查选择，再发放两分钟有效的一次性取回凭据。取回时再次检查并按顺序传输，不在服务器额外生成整包。[权限、重名、文件变更和过期测试](../../archive_test.go) |
+| 音轨选择 | 利用 [yt-dlp 的语言过滤](https://github.com/yt-dlp/yt-dlp#filtering-formats)和 [FFmpeg 的音轨映射][ff-map]，按[语言标签](../../internal/download/audio.go)选择一条音轨。未指定时保留原默认行为，明确指定后无匹配会报错。[测试](../../internal/download/audio_test.go)使用两条采样率不同的静音轨，检查最终保留的是所选轨道。 |
+| 列表新增 | [个人收藏](../../collections.go)按手动标记或加入队列记录最近 5000 项，检查时按页比较。适用于手动跟进，未启用后台定时下载。未标记的历史页、被淘汰的条目及更换链接的内容都可能显示为新增。[账户隔离、重启和回滚测试](../../collections_test.go) |
+
+[操作入口与运行命令](../../README.md)及[浏览器测试](../../scripts/e2e/workflows.test.cjs)可在本机复现。测试素材由 FFmpeg 和本机 HTTP 服务生成。本次公开 YouTube 单视频与频道检查均在 TLS 握手阶段中断，尚未验证这两个外部入口的实时可用性。
+
 [m-clip]: https://github.com/alexta69/metube/blob/954c4a21e74d8691a643498ac7ce4fdfa09a6ce8/ui/src/app/services/download-form.service.ts#L414-L448
 [p-item]: https://github.com/NickvisionApps/Parabolic/blob/1118e6a3abbf5ffc1f764c4c9781f98d4c0482d4/Nickvision.Parabolic.Shared/Controllers/AddDownloadDialogController.cs#L89-L127
 [p-time]: https://github.com/NickvisionApps/Parabolic/blob/1118e6a3abbf5ffc1f764c4c9781f98d4c0482d4/Nickvision.Parabolic.Shared/Models/TimeFrame.cs#L32-L69
