@@ -207,3 +207,28 @@ test('Desktop standalone SRT needs no video download', async t => {
   assert(await page.locator('[data-bulk="archives"]').isHidden());
   assert.equal(await page.locator('[data-action="open"]').first().innerText(), '打开字幕');
 });
+
+test('Public prefix hides local sign-in hints while LAN retains both methods', async t => {
+  const page = await browser.newPage({viewport: {width: 390, height: 780}});
+  t.after(() => page.close());
+  for (const ssoOnly of [true, false]) {
+    const prefix = ssoOnly ? '/downloader/' : '/';
+    const entry = 'https://media.example' + prefix;
+    await page.route('**/*', async route => {
+      const url = route.request().url();
+      if (!url.startsWith(entry)) return route.abort();
+      const file = url.slice(entry.length);
+      if (file === 'api/auth/session') {
+        return route.fulfill({json: {user: null, setupRequired: false, oidcLogin: entry + 'auth/oidc', ssoOnly}});
+      }
+      if (!/^[\w.-]*$/.test(file)) return route.abort();
+      return route.fulfill({path: path.join(__dirname, '../../web', file || 'index.html')});
+    });
+    await page.goto(entry);
+    await page.waitForSelector('#gate-oidc:visible', {timeout: 4000});
+    assert.equal(await page.locator('#gate-form').isVisible(), !ssoOnly);
+    assert.equal(await page.locator('.gate-divider').isVisible(), !ssoOnly);
+    assert.equal(await page.locator('#gate-oidc').getAttribute('href'), entry + 'auth/oidc');
+    await page.unrouteAll({behavior: 'wait'});
+  }
+});

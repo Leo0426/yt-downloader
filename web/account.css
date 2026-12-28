@@ -47,7 +47,7 @@ body:has(#account-gate:not([hidden])) > :not(#account-gate):not(script) { displa
 #gate-submit { margin-top: 6px; }
 .gate-divider { display: none; align-items: center; gap: 14px; margin: 24px 0; color: var(--muted); font-size: 12px; }
 .gate-divider::before, .gate-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-#gate-oidc:not([hidden]) + .gate-divider { display: flex; }
+#gate-oidc:not([hidden]) + .gate-divider:has(+ form:not([hidden])) { display: flex; }
 #gate-oidc:not([hidden]) ~ form #gate-submit { background: var(--surface); border-color: var(--line); color: var(--ink); }
 #gate-oidc:not([hidden]) ~ form #gate-submit:enabled:hover { background: var(--surface-subtle); }
 
