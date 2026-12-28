@@ -13,7 +13,9 @@ docker compose logs downloader
 
 打开 [Web 工作台](http://localhost:8080)。首次创建管理员时输入启动日志中的初始化令牌，或使用部署时通过 `YTDL_SETUP_TOKEN` 指定的值。已有账户直接登录。进入「设置 → 下载 → 默认保存位置」可填写下载根目录内的绝对路径或相对子目录，例如 `/downloads/videos` 或 `videos`。保存后，新任务会写到该目录，普通用户提交的任务沿用管理员设置。有文件权限的用户可在已完成的任务上点「下载文件」，把服务器上的成品保存到自己的设备。
 
-内网 NAS 可搭配 `-f compose.yaml -f compose.oidc.yaml` 启用「使用统一账号登录」。将 `YTDL_OIDC_BIND_IP` 设为 NAS 内网地址，`YTDL_OIDC_DIR` 设为受限的只读挂载目录。目录包括可信的 `tls.crt`、`tls.key`、配置 `config.json`（`issuer`、`redirectUri`、`clientId`、`clientSecret`）和 `bindings.json`（中心 subject 到现有应用 ID）。客户端只登记一个精确 `/auth/oidc/callback` HTTPS 地址，使用 PKCE S256，在 ID token 提供已验证邮箱标记和该客户端的角色。现网客户端为 `yt-downloader-web`，旧 HTTP 地址继续服务未迁移的本地账户。
+内网 NAS 可搭配 `-f compose.yaml -f compose.oidc.yaml` 启用「使用统一账号登录」。将 `YTDL_OIDC_BIND_IP` 设为 NAS 内网地址，`YTDL_OIDC_DIR` 设为受限的只读挂载目录。目录包括可信的 `tls.crt`、`tls.key`、配置 `config.json`（`issuer`、`redirectUri`、`clientId`、`clientSecret`）和 `bindings.json`（中心 subject 到现有应用 ID）。客户端登记精确的 HTTPS 回调地址，使用 PKCE S256，在 ID token 提供已验证邮箱标记和该客户端的角色。内网本地账号入口保留在原地址。
+
+公网入口可在同一 OIDC 配置增加 `publicRedirectUri`，例如 `https://example.com/yt-downloader/auth/oidc/callback`。在认证中心额外登记此精确地址，让反代向 HTTPS 监听端口转发并保留原 Host 和路径前缀。公网入口只提供统一登录。内网回调与本地账号入口沿用原地址。
 
 管理员核对既有账户归属后登记绑定。下载记录和文件归属沿用本地 ID。绑定账户需要中心 `login` 和 `viewer`、`operator` 或 `admin`，按下表的既有权限映射，在同时存在时取最高档。中心角色每 60 秒以内复核一次，统一会话最长 12 小时。绑定采用后会登记在 `central-accounts.json`；绑定移除或中心撤权都不会恢复旧密码登录。若需立即撤销，停用本地账户或移除绑定。
 

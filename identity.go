@@ -122,6 +122,7 @@ type identityData struct {
 }
 
 type loginSession struct {
+	host    string
 	userID  string
 	expires time.Time
 	central *centralLease
@@ -279,7 +280,7 @@ func (s *identityStore) principalLocked(r *http.Request) (identityPrincipal, boo
 	}
 	key := sha256.Sum256([]byte(c.Value))
 	sess, ok := s.sessions[key]
-	if !ok {
+	if !ok || !strings.EqualFold(sess.host, r.Host) {
 		return identityPrincipal{}, false
 	}
 	u, ok := s.data.Users[sess.userID]
@@ -336,7 +337,7 @@ func (s *identityStore) issue(w http.ResponseWriter, r *http.Request, id string,
 	}
 	raw := rand.Text()
 	expires := now.Add(sessionLifetime)
-	s.sessions[sha256.Sum256([]byte(raw))] = loginSession{id, expires, central}
+	s.sessions[sha256.Sum256([]byte(raw))] = loginSession{host: r.Host, userID: id, expires: expires, central: central}
 	http.SetCookie(w, &http.Cookie{Name: accountCookieName(r), Value: raw, Path: "/", Expires: expires, MaxAge: int(sessionLifetime.Seconds()), HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
 }
 

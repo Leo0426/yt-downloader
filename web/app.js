@@ -51,7 +51,7 @@ async function request(path, data, signal) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(data);
   }
-  const response = await fetch(path, options);
+  const response = await fetch('.' + path, options);
   if (!response.ok) {
     if (response.status === 401) accountExpired();
     const body = await response.text();
@@ -132,7 +132,7 @@ function icon(name) {
   svg.setAttribute('class', 'icon');
   svg.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS(ns, 'use');
-  use.setAttribute('href', '/icons.svg#' + name);
+  use.setAttribute('href', './icons.svg#' + name);
   svg.append(use);
   return svg;
 }
@@ -264,7 +264,7 @@ function makeJobRow(job) {
   if (hasPermission('jobs.files') && finished.has(job.status) && job.path) {
     if (isWebDeployment()) {
       const link = element('a', 'action', '下载文件');
-      link.href = '/api/file?' + new URLSearchParams({id: job.id});
+      link.href = './api/file?' + new URLSearchParams({id: job.id});
       link.download = '';
       link.setAttribute('aria-label', '下载文件 · ' + name);
       actions.append(link);
@@ -713,7 +713,7 @@ byId('jobs').addEventListener('click', async event => {
     byId('log-advice').textContent = diagnosis?.advice || '';
     display('log-ai-note', jobAINote(job));
     byId('log-content').textContent = '正在读取日志…';
-    byId('save-log').href = '/api/log?' + new URLSearchParams({id});
+    byId('save-log').href = './api/log?' + new URLSearchParams({id});
     byId('save-log').download = `${id}.log`;
     byId('log-dialog').showModal();
     await readLog();

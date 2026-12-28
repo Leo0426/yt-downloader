@@ -60,7 +60,7 @@ const accountUI = (() => {
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
     }
-    const response = await fetch(path, options);
+    const response = await fetch('.' + path, options);
     let data;
     try { data = await response.json(); } catch { /* A stopped backend can return an empty response. */ }
     if (!response.ok) {
@@ -102,15 +102,15 @@ const accountUI = (() => {
     gate.hidden = true;
     return true;
   }
-  function showGate(isSetup, needsToken = false, oidcLogin = '') {
+  function showGate(isSetup, needsToken = false, oidcLogin = '', ssoOnly = false) {
     setup = isSetup;
     gate.hidden = false;
     by('gate-title').textContent = setup ? '创建首个管理员' : '登录下载工作台';
-    by('gate-help').textContent = setup ? '创建管理员后，可以为其他用户开通账户并分配角色。' : '登录后可添加下载任务、管理文件。';
+    by('gate-help').textContent = setup ? '创建管理员后，可以为其他用户开通账户并分配角色。' : ssoOnly ? '使用统一账号登录下载工作台。' : '登录后可添加下载任务、管理文件。';
     by('gate-token-field').hidden = !needsToken;
     by('gate-token').required = needsToken;
     if (!needsToken) by('gate-token').value = '';
-    by('gate-form').hidden = false;
+    by('gate-form').hidden = ssoOnly;
     const oidcLink = by('gate-oidc');
     oidcLink.hidden = setup || !oidcLogin;
     if (oidcLogin) oidcLink.href = oidcLogin;
@@ -127,7 +127,7 @@ const accountUI = (() => {
       const session = await api('/api/auth/session');
       deployment = session.deployment || 'desktop';
       if (session.user) return sync(session);
-      showGate(session.setupRequired, session.setupTokenRequired, session.oidcLogin);
+      showGate(session.setupRequired, session.setupTokenRequired, session.oidcLogin, session.ssoOnly);
     } catch (error) {
       by('gate-title').textContent = '暂时无法连接工作台';
       by('gate-help').textContent = error.message;
@@ -159,7 +159,7 @@ const accountUI = (() => {
       if (setup) {
         try {
           const session = await api('/api/auth/session');
-          if (!session.setupRequired) showGate(false, false, session.oidcLogin);
+          if (!session.setupRequired) showGate(false, false, session.oidcLogin, session.ssoOnly);
         } catch { /* Keep the original error for the current attempt. */ }
       }
       problem.textContent = error.message;

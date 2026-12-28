@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>YT Downloader · 下载工作台</title>
-  <link rel="icon" type="image/png" href="/app-icon.png">
-  <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/settings.css">
-  <link rel="stylesheet" href="/account.css">
-  <script src="/account.js" defer></script>
-  <script src="/preferences.js" defer></script>
-  <script src="/app.js" defer></script>
+  <link rel="icon" type="image/png" href="./app-icon.png">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./settings.css">
+  <link rel="stylesheet" href="./account.css">
+  <script src="./account.js" defer></script>
+  <script src="./preferences.js" defer></script>
+  <script src="./app.js" defer></script>
   <script src="./collections.js" defer></script>
   <script src="./preview.js" defer></script>
   <script src="./selection.js" defer></script>
@@ -19,27 +19,27 @@
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
   <header class="app-bar">
-    <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"></use></svg></span><span>YT Downloader</span></div>
+    <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="./icons.svg#download"></use></svg></span><span>YT Downloader</span></div>
     <nav class="workspace-nav" aria-label="主导航">
       <div class="nav-group task-nav"><div class="nav-heading">下载队列</div>
         <div class="filters" aria-label="筛选任务" role="group">
-          <button id="nav-queue" aria-current="page" type="button" class="nav-item filter active" data-filter="all" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"></use></svg><span>全部任务</span><span class="nav-count" id="stat-total">0</span></button>
-          <button type="button" class="nav-item filter" data-filter="active" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#activity"></use></svg><span>进行中</span></button>
-          <button type="button" class="nav-item filter" data-filter="finished" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg><span>已完成</span></button>
-          <button type="button" class="nav-item filter" data-filter="failed" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#alert"></use></svg><span>失败</span><span class="nav-count" id="stat-failed">0</span></button>
-          <button hidden type="button" class="nav-item filter" data-filter="paused" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pause"></use></svg><span>已暂停</span><span class="nav-count" id="stat-paused">0</span></button>
-          <button hidden type="button" class="nav-item filter" data-filter="canceled" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#cancel"></use></svg><span>已取消</span><span class="nav-count" id="stat-canceled">0</span></button>
+          <button id="nav-queue" aria-current="page" type="button" class="nav-item filter active" data-filter="all" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="./icons.svg#list"></use></svg><span>全部任务</span><span class="nav-count" id="stat-total">0</span></button>
+          <button type="button" class="nav-item filter" data-filter="active" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#activity"></use></svg><span>进行中</span></button>
+          <button type="button" class="nav-item filter" data-filter="finished" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#check"></use></svg><span>已完成</span></button>
+          <button type="button" class="nav-item filter" data-filter="failed" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#alert"></use></svg><span>失败</span><span class="nav-count" id="stat-failed">0</span></button>
+          <button hidden type="button" class="nav-item filter" data-filter="paused" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#pause"></use></svg><span>已暂停</span><span class="nav-count" id="stat-paused">0</span></button>
+          <button hidden type="button" class="nav-item filter" data-filter="canceled" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="./icons.svg#cancel"></use></svg><span>已取消</span><span class="nav-count" id="stat-canceled">0</span></button>
         </div>
       </div>
       <div class="nav-group tools-nav"><div class="nav-heading">工具</div>
-        <button id="nav-sniffer" type="button" class="nav-item" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#radar"></use></svg><span>网页嗅探</span></button>
+        <button id="nav-sniffer" type="button" class="nav-item" hidden><svg class="icon" aria-hidden="true"><use href="./icons.svg#radar"></use></svg><span>网页嗅探</span></button>
         <button id="nav-account" type="button" class="nav-item" aria-haspopup="dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.7"></circle><path d="M4.5 20a7.5 7.5 0 0 1 15 0"></path></svg><span id="nav-account-label">账户</span></button>
-        <button id="nav-settings" type="button" class="nav-item"><svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg><span>设置</span></button>
+        <button id="nav-settings" type="button" class="nav-item"><svg class="icon" aria-hidden="true"><use href="./icons.svg#settings"></use></svg><span>设置</span></button>
       </div>
     </nav>
     <div class="app-status">
       <span class="connection"><i id="connection-dot"></i><span id="connection-text" role="status">正在连接</span></span>
-      <button class="icon-button quit" id="quit" aria-label="退出应用" title="退出应用" type="button"><svg class="icon" aria-hidden="true"><use href="/icons.svg#power"></use></svg></button>
+      <button class="icon-button quit" id="quit" aria-label="退出应用" title="退出应用" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#power"></use></svg></button>
     </div>
   </header>
   <main id="main" tabindex="-1">
@@ -47,21 +47,21 @@
     <div id="queue-panel">
       <header class="page-header">
         <div><h1>下载工作台</h1><p class="page-description" id="queue-summary">正在读取队列…</p></div>
-        <button id="pause-queue" class="secondary" type="button" aria-pressed="false" disabled><svg class="icon icon-pause" aria-hidden="true"><use href="/icons.svg#pause"></use></svg><svg class="icon icon-play" aria-hidden="true"><use href="/icons.svg#play"></use></svg><span id="pause-label">暂停队列</span></button>
+        <button id="pause-queue" class="secondary" type="button" aria-pressed="false" disabled><svg class="icon icon-pause" aria-hidden="true"><use href="./icons.svg#pause"></use></svg><svg class="icon icon-play" aria-hidden="true"><use href="./icons.svg#play"></use></svg><span id="pause-label">暂停队列</span></button>
       </header>
       <div id="queue-paused" class="queue-notice" role="status" hidden>队列已暂停。当前任务会继续下载，恢复后将启动等待中的任务。</div>
       <p id="access-empty" class="help" hidden>当前角色没有下载队列权限。你可以在「账户」中查看自己的角色和权限。</p>
       <section class="card composer" aria-labelledby="add-title">
         <form id="add-form">
           <div class="composer-hero">
-            <img class="composer-art" src="/queue-deck.webp" width="600" height="400" alt="" draggable="false">
+            <img class="composer-art" src="./queue-deck.webp" width="600" height="400" alt="" draggable="false">
             <div class="composer-field">
               <div class="section-title">
-                <h2 id="add-title"><span class="section-symbol"><svg class="icon icon-link" aria-hidden="true"><use href="/icons.svg#link"></use></svg></span><label for="urls">添加下载</label></h2>
+                <h2 id="add-title"><span class="section-symbol"><svg class="icon icon-link" aria-hidden="true"><use href="./icons.svg#link"></use></svg></span><label for="urls">添加下载</label></h2>
                 <div class="link-tools">
-                  <button id="preview-link" type="button" class="quiet" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list"></use></svg>预览 / 选集</button>
+                  <button id="preview-link" type="button" class="quiet" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="./icons.svg#list"></use></svg>预览 / 选集</button>
                   <button id="collections-open" class="quiet" type="button" aria-haspopup="dialog">我的收藏</button>
-                  <button id="paste-links" type="button" class="quiet" hidden><svg class="icon icon-paste" aria-hidden="true"><use href="/icons.svg#paste"></use></svg>粘贴链接</button>
+                  <button id="paste-links" type="button" class="quiet" hidden><svg class="icon icon-paste" aria-hidden="true"><use href="./icons.svg#paste"></use></svg>粘贴链接</button>
                 </div>
               </div>
               <div class="url-well">
@@ -74,19 +74,19 @@
           <div class="composer-bottom">
             <div class="destination">
               <span id="destination-label">保存到</span>
-              <button id="edit-destination" type="button" aria-label="更改保存位置"><svg class="icon" aria-hidden="true"><use href="/icons.svg#folder"></use></svg><bdi id="folder-path"></bdi><span class="directory-change">更改</span></button>
+              <button id="edit-destination" type="button" aria-label="更改保存位置"><svg class="icon" aria-hidden="true"><use href="./icons.svg#folder"></use></svg><bdi id="folder-path"></bdi><span class="directory-change">更改</span></button>
             </div>
             <label class="batch-picker" for="batch-format">输出格式
               <span class="select-wrap"><select id="batch-format">
                 <option value="">MP4（默认）</option><option value="mp4">MP4</option><option value="mkv">MKV</option><option value="m4a">M4A 音频</option><option value="mp3">MP3 音频</option><option value="srt">SRT 仅字幕</option>
-              </select><svg class="icon icon-chevron" aria-hidden="true"><use href="/icons.svg#chevron"></use></svg></span>
+              </select><svg class="icon icon-chevron" aria-hidden="true"><use href="./icons.svg#chevron"></use></svg></span>
             </label>
             <label class="batch-picker" for="batch-quality">画质上限
               <span class="select-wrap"><select id="batch-quality">
                 <option value="">默认画质</option><option value="0">最佳画质</option><option value="2160">最高 2160p</option><option value="1440">最高 1440p</option><option value="1080">最高 1080p</option><option value="720">最高 720p</option><option value="480">最高 480p</option>
-              </select><svg class="icon icon-chevron" aria-hidden="true"><use href="/icons.svg#chevron"></use></svg></span>
+              </select><svg class="icon icon-chevron" aria-hidden="true"><use href="./icons.svg#chevron"></use></svg></span>
             </label>
-            <button id="add" type="submit" class="primary" disabled><svg class="icon icon-plus" aria-hidden="true"><use href="/icons.svg#plus"></use></svg><span id="add-label">加入队列</span><kbd id="submit-shortcut" aria-hidden="true"></kbd></button>
+            <button id="add" type="submit" class="primary" disabled><svg class="icon icon-plus" aria-hidden="true"><use href="./icons.svg#plus"></use></svg><span id="add-label">加入队列</span><kbd id="submit-shortcut" aria-hidden="true"></kbd></button>
           </div>
           <div id="batch-options-home">
             <details id="batch-options">
@@ -114,15 +114,15 @@
         </form>
       </section>
       <dl class="queue-metrics" aria-label="队列统计">
-        <div class="card metric metric-running"><dt><span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#activity"></use></svg></span>正在下载</dt><dd id="metric-running">—</dd></div>
-        <div class="card metric metric-waiting"><dt><span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#clock"></use></svg></span>等待中</dt><dd id="metric-waiting">—</dd></div>
-        <div class="card metric metric-finished"><dt><span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="/icons.svg#check"></use></svg></span>已完成</dt><dd id="metric-done">—</dd></div>
+        <div class="card metric metric-running"><dt><span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="./icons.svg#activity"></use></svg></span>正在下载</dt><dd id="metric-running">—</dd></div>
+        <div class="card metric metric-waiting"><dt><span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="./icons.svg#clock"></use></svg></span>等待中</dt><dd id="metric-waiting">—</dd></div>
+        <div class="card metric metric-finished"><dt><span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="./icons.svg#check"></use></svg></span>已完成</dt><dd id="metric-done">—</dd></div>
       </dl>
       <section class="card tasks" aria-labelledby="task-title">
         <div class="list-toolbar">
           <h2 id="task-title" tabindex="-1"><span id="view-name">全部任务</span><span class="count" id="total-count">0</span></h2>
           <button class="action" id="toggle-selection" type="button" aria-expanded="false" aria-controls="selection-tools" hidden>批量操作</button>
-          <label class="search-box"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg><input id="search-jobs" type="search" aria-label="搜索任务" placeholder="搜索标题或链接" spellcheck="false"></label>
+          <label class="search-box"><svg class="icon" aria-hidden="true"><use href="./icons.svg#search"></use></svg><input id="search-jobs" type="search" aria-label="搜索任务" placeholder="搜索标题或链接" spellcheck="false"></label>
         </div>
         <div id="selection-tools" hidden>
           <label><input type="checkbox" id="select-visible">全选当前结果</label>
@@ -144,12 +144,12 @@
       </header>
       <div class="preferences">
         <div class="preference-tabs" role="tablist" aria-label="设置分类">
-          <button id="tab-download" type="button" role="tab" aria-controls="prefs-download" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg>下载</button>
-          <button id="tab-network" type="button" role="tab" aria-controls="prefs-network" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe"/></svg>网络</button>
-          <button id="tab-ai" type="button" role="tab" aria-controls="prefs-ai" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/icons.svg#activity"/></svg>AI 辅助</button>
-          <button id="tab-appearance" type="button" role="tab" aria-controls="prefs-appearance" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/icons.svg#monitor"/></svg>外观</button>
-          <button id="tab-tools" type="button" role="tab" aria-controls="prefs-tools" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/icons.svg#layers"/></svg>组件</button>
-          <button id="tab-storage" type="button" role="tab" aria-controls="prefs-storage" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="/icons.svg#folder"/></svg>存储</button>
+          <button id="tab-download" type="button" role="tab" aria-controls="prefs-download" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="./icons.svg#download"/></svg>下载</button>
+          <button id="tab-network" type="button" role="tab" aria-controls="prefs-network" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="./icons.svg#globe"/></svg>网络</button>
+          <button id="tab-ai" type="button" role="tab" aria-controls="prefs-ai" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="./icons.svg#activity"/></svg>AI 辅助</button>
+          <button id="tab-appearance" type="button" role="tab" aria-controls="prefs-appearance" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="./icons.svg#monitor"/></svg>外观</button>
+          <button id="tab-tools" type="button" role="tab" aria-controls="prefs-tools" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="./icons.svg#layers"/></svg>组件</button>
+          <button id="tab-storage" type="button" role="tab" aria-controls="prefs-storage" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="./icons.svg#folder"/></svg>存储</button>
         </div>
         <div class="preference-sheet">
           <div class="preference-content" id="preference-content" inert>
@@ -324,7 +324,7 @@
   <section id="account-gate" aria-labelledby="gate-title" role="main">
     <div class="gate-art">
       <div class="gate-scene">
-        <div class="gate-brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"></use></svg></span>YT Downloader</div>
+        <div class="gate-brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="./icons.svg#download"></use></svg></span>YT Downloader</div>
         <p class="gate-headline">把喜欢的影音，下载到本地。</p>
         <p class="gate-caption">粘贴链接，选择画质，在队列中跟踪下载进度。</p>
         <div class="gate-preview" aria-hidden="true">
@@ -332,7 +332,7 @@
             <span>4K UHD</span><span>00:03:26</span>
           </div>
           <div class="gate-transfer">
-            <svg class="icon"><use href="/icons.svg#film"></use></svg>
+            <svg class="icon"><use href="./icons.svg#film"></use></svg>
             <strong>日落海岬.mp4</strong>
             <span>示例下载</span>
             <b>68%</b>
@@ -344,7 +344,7 @@
     <div class="gate-card">
       <h1 id="gate-title">正在连接工作台</h1>
       <p id="gate-help" class="account-help">正在读取账户信息…</p>
-      <a id="gate-oidc" class="primary" hidden>使用统一账号登录<svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg></a>
+      <a id="gate-oidc" class="primary" hidden>使用统一账号登录<svg class="icon" aria-hidden="true"><use href="./icons.svg#arrow"></use></svg></a>
       <div class="gate-divider">或使用本地账户</div>
       <form id="gate-form" hidden>
         <label class="account-field">用户名<input id="gate-username" name="username" autocomplete="username" maxlength="64" required></label>
@@ -433,7 +433,7 @@
     <div class="dialog-actions"><button id="keep-open" class="secondary" type="button" autofocus>返回</button><button id="confirm-quit" class="primary" type="button">退出应用</button></div>
   </dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
-    <div class="dialog-warning" aria-hidden="true"><svg class="icon"><use href="/icons.svg#trash"></use></svg></div>
+    <div class="dialog-warning" aria-hidden="true"><svg class="icon"><use href="./icons.svg#trash"></use></svg></div>
     <h2 id="delete-title">删除任务？</h2>
     <p class="delete-job-name" id="delete-job-name"></p>
     <p class="help" id="delete-description">任务将从队列移除，仍在进行的下载会停止。已保存的文件会保留。</p>

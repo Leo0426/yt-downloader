@@ -20,7 +20,7 @@ body:has(#account-gate:not([hidden])) > :not(#account-gate):not(script) { displa
   justify-content: space-between;
   align-items: end;
   padding: 5% 6%;
-  background: linear-gradient(transparent 60%, #0009), url('/cape.webp') center / cover;
+  background: linear-gradient(transparent 60%, #0009), url('./cape.webp') center / cover;
   font: 600 12px var(--mono);
   letter-spacing: .06em;
 }

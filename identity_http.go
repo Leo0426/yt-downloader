@@ -38,12 +38,16 @@ func identityError(w http.ResponseWriter, status int, message string) {
 }
 
 func (s *identityStore) sessionReply(w http.ResponseWriter, p *identityPrincipal, mode deployment) {
-	empty := len(s.data.Users) == 0
+	empty := len(s.data.Users) == 0 && !mode.ssoOnly
 	identityReply(w, 200, map[string]any{"setupRequired": empty, "setupTokenRequired": mode.web && empty,
-		"deployment": mode.name(), "user": p, "oidcLogin": mode.oidcURL})
+		"deployment": mode.name(), "user": p, "oidcLogin": mode.oidcURL, "ssoOnly": mode.ssoOnly})
 }
 
 func (s *identityStore) serve(w http.ResponseWriter, r *http.Request, mode deployment) {
+	if mode.ssoOnly && r.Method == http.MethodPost && (r.URL.Path == "/api/auth/setup" || r.URL.Path == "/api/auth/login") {
+		identityError(w, 403, "公网入口仅支持统一登录")
+		return
+	}
 	var in identityInput
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 32<<10)

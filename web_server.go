@@ -19,6 +19,7 @@ type deployment struct {
 	secure     bool
 	setupToken string
 	oidcURL    string
+	ssoOnly    bool
 }
 
 func (d deployment) name() string {

@@ -176,3 +176,79 @@ func TestWebBrowserDeployment(t *testing.T) {
 	}
 	demand(do("GET", route, "", operator, nil), 404)
 }
+
+func TestPublicSSOEntry(t *testing.T) {
+	const lan = "https://192.168.12.2:8443"
+	const public = "https://downloads.example"
+	const prefix = "/downloader"
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	config, err := json.Marshal(oidcConfig{
+		Issuer: "https://login.example/realms/personal", ClientID: "download",
+		ClientSecret: strings.Repeat("x", 32), RedirectURI: lan + oidcCallback,
+		PublicRedirectURI: public + prefix + oidcCallback,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(configPath, config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sso, err := loadPersonalLogin(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, _ := url.Parse("http://192.168.12.2:8080")
+	app := bareApp(t)
+	handler := siteRoutes(app, httpSite{
+		origin: local, personal: sso, deployment: deployment{web: true, oidcURL: lan + oidcStart},
+	}, "", http.FS(fstest.MapFS{"index.html": {Data: []byte("workbench")}}), func() {})
+
+	call := func(method, target string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, target, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", req.URL.Scheme+"://"+req.Host)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("%s %s: HTTP %d, want %d: %s", method, req.URL.Path, rec.Code, want, rec.Body)
+		}
+		return rec
+	}
+	call("GET", public+prefix+"/", nil, 200)
+	call("GET", public+"/api/auth/session", nil, 404)
+	call("GET", public+prefix+"/api/state", nil, 401)
+	call("POST", public+prefix+"/api/auth/setup", nil, 403)
+	call("POST", public+prefix+"/api/auth/login", nil, 403)
+	session := call("GET", public+prefix+"/api/auth/session", nil, 200)
+	var reply struct {
+		OIDCLogin string `json:"oidcLogin"`
+		SSOOnly   bool   `json:"ssoOnly"`
+	}
+	if err := json.Unmarshal(session.Body.Bytes(), &reply); err != nil || !reply.SSOOnly || reply.OIDCLogin != public+prefix+oidcStart {
+		t.Fatal("unexpected public sign-in metadata", err, reply)
+	}
+
+	readAuthorization := func(rec *httptest.ResponseRecorder, wantCallback string) url.Values {
+		t.Helper()
+		authorize, err := url.Parse(rec.Header().Get("Location"))
+		if err != nil || authorize.Query().Get("redirect_uri") != wantCallback || authorize.Query().Get("code_challenge_method") != "S256" {
+			t.Fatal("incorrect authorization redirect")
+		}
+		return authorize.Query()
+	}
+	lanStart := call("GET", lan+oidcStart, nil, 303)
+	readAuthorization(lanStart, lan+oidcCallback)
+	publicStart := call("GET", public+prefix+oidcStart, nil, 303)
+	auth := readAuthorization(publicStart, public+prefix+oidcCallback)
+	for _, host := range []string{lan, public + prefix} {
+		callback := url.Values{"iss": {sso.issuer}, "state": {auth.Get("state")}}
+		call("GET", host+oidcCallback+"?"+callback.Encode(), publicStart.Result().Cookies()[0], 400)
+		if _, found := sso.pending[auth.Get("state")]; found != (host == lan) {
+			t.Fatal("authorization state consumed outside its originating public flow")
+		}
+	}
+}

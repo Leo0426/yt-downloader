@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -155,7 +156,7 @@ func (s *identityStore) refreshSession(r *http.Request) {
 	s.mu.Lock()
 	session := s.sessions[sha256.Sum256([]byte(cookie.Value))]
 	s.mu.Unlock()
-	if session.central != nil && time.Now().Before(session.expires) {
+	if session.central != nil && strings.EqualFold(session.host, r.Host) && time.Now().Before(session.expires) {
 		session.central.refresh(r, s.personal)
 	}
 }

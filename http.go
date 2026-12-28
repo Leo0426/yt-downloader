@@ -76,9 +76,21 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		origin, allowed := site.requestOrigin(r.Host)
 		mode := site.deployment
-		tlsSSO := site.personal != nil && r.TLS != nil && "https://"+strings.ToLower(r.Host) == site.personal.origin
+		httpsOrigin := "https://" + strings.ToLower(r.Host)
+		public := site.personal != nil && r.TLS != nil && httpsOrigin == site.personal.publicOrigin
+		tlsSSO := public || (site.personal != nil && r.TLS != nil && httpsOrigin == site.personal.origin)
 		if tlsSSO {
-			origin, allowed, mode.secure = site.personal.origin, true, true
+			origin, allowed, mode.secure = httpsOrigin, true, true
+		}
+		if public {
+			prefix := site.personal.publicPath
+			if !strings.HasPrefix(r.URL.Path, prefix) || r.URL.RawPath != "" {
+				http.NotFound(w, r)
+				return
+			}
+			r = r.Clone(r.Context())
+			r.URL.Path = "/" + strings.TrimPrefix(r.URL.Path, prefix)
+			mode.oidcURL, mode.ssoOnly = origin+prefix+strings.TrimPrefix(oidcStart, "/"), true
 		}
 		if !allowed {
 			http.Error(w, "请求地址与服务配置不匹配", http.StatusForbidden)
@@ -115,9 +127,9 @@ func siteRoutes(a *application, site httpSite, token string, assets http.FileSys
 				return
 			}
 			if r.URL.Path == oidcStart {
-				site.personal.start(w, r)
+				site.personal.start(w, r, public)
 			} else {
-				site.personal.complete(w, r, a.identity)
+				site.personal.complete(w, r, a.identity, public)
 			}
 			return
 		}

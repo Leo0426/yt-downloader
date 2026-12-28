@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -41,27 +42,32 @@ func openOIDCListener() (net.Listener, error) {
 }
 
 type oidcConfig struct {
-	Issuer       string
-	RedirectURI  string
-	ClientID     string
-	ClientSecret string
+	Issuer            string
+	RedirectURI       string
+	PublicRedirectURI string
+	ClientID          string
+	ClientSecret      string
 }
 
 type oidcFlow struct {
-	verifier string
-	nonce    string
-	expires  time.Time
+	verifier    string
+	redirectURI string
+	nonce       string
+	expires     time.Time
 }
 
 type personalLogin struct {
-	issuer      string
-	origin      string
-	client      oauth2.Config
-	verifier    *oidc.IDTokenVerifier
-	bindingFile string
-	http        *http.Client
-	mu          sync.Mutex
-	pending     map[string]oidcFlow
+	issuer         string
+	origin         string
+	publicOrigin   string
+	publicPath     string
+	publicRedirect string
+	client         oauth2.Config
+	verifier       *oidc.IDTokenVerifier
+	bindingFile    string
+	http           *http.Client
+	mu             sync.Mutex
+	pending        map[string]oidcFlow
 }
 
 func loadPersonalLogin(file string) (*personalLogin, error) {
@@ -82,6 +88,16 @@ func loadPersonalLogin(file string) (*personalLogin, error) {
 		redirect.Path != oidcCallback || c.ClientID == "" || len(c.ClientSecret) < 32 {
 		return nil, errors.New("OIDC 配置无效")
 	}
+	var publicOrigin, publicPath string
+	if c.PublicRedirectURI != "" {
+		public, valid := oidcURL(c.PublicRedirectURI)
+		if !valid || path.Clean(public.Path) != public.Path || !strings.HasSuffix(public.Path, oidcCallback) ||
+			strings.EqualFold(public.Host, redirect.Host) {
+			return nil, errors.New("公网 OIDC 回调地址无效")
+		}
+		publicOrigin = "https://" + strings.ToLower(public.Host)
+		publicPath = strings.TrimSuffix(public.Path, oidcCallback) + "/"
+	}
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
@@ -89,7 +105,8 @@ func loadPersonalLogin(file string) (*personalLogin, error) {
 	ctx := oidc.ClientContext(context.Background(), client)
 	keys := oidc.NewRemoteKeySet(ctx, base+"certs")
 	return &personalLogin{
-		issuer: c.Issuer, origin: "https://" + redirect.Host, http: client,
+		issuer: c.Issuer, origin: "https://" + strings.ToLower(redirect.Host), http: client,
+		publicOrigin: publicOrigin, publicPath: publicPath, publicRedirect: c.PublicRedirectURI,
 		client: oauth2.Config{ClientID: c.ClientID, ClientSecret: c.ClientSecret, RedirectURL: c.RedirectURI,
 			Scopes: []string{oidc.ScopeOpenID}, Endpoint: oauth2.Endpoint{
 				AuthURL: base + "auth", TokenURL: base + "token", AuthStyle: oauth2.AuthStyleInHeader}},
@@ -101,11 +118,18 @@ func loadPersonalLogin(file string) (*personalLogin, error) {
 func oidcURL(raw string) (*url.URL, bool) {
 	u, err := url.Parse(raw)
 	return u, err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil &&
-		u.RawPath == "" && !u.ForceQuery && u.RawQuery == "" && !strings.Contains(raw, "#")
+		u.RawPath == "" && !strings.ContainsAny(u.Path, "\\") && !u.ForceQuery && u.RawQuery == "" && !strings.Contains(raw, "#")
 }
 
-func (s *personalLogin) start(w http.ResponseWriter, r *http.Request) {
-	state, flow := rand.Text(), oidcFlow{oauth2.GenerateVerifier(), rand.Text(), time.Now().Add(oidcLifetime)}
+func (s *personalLogin) start(w http.ResponseWriter, r *http.Request, public bool) {
+	client := s.client
+	if public {
+		client.RedirectURL = s.publicRedirect
+	}
+	state, flow := rand.Text(), oidcFlow{
+		verifier: oauth2.GenerateVerifier(), redirectURI: client.RedirectURL,
+		nonce: rand.Text(), expires: time.Now().Add(oidcLifetime),
+	}
 	s.mu.Lock()
 	for key, f := range s.pending {
 		if !time.Now().Before(f.expires) {
@@ -121,7 +145,7 @@ func (s *personalLogin) start(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 
 	setOIDCFlowCookie(w, state, int(oidcLifetime.Seconds()))
-	http.Redirect(w, r, s.client.AuthCodeURL(state, oauth2.S256ChallengeOption(flow.verifier), oidc.Nonce(flow.nonce)), http.StatusSeeOther)
+	http.Redirect(w, r, client.AuthCodeURL(state, oauth2.S256ChallengeOption(flow.verifier), oidc.Nonce(flow.nonce)), http.StatusSeeOther)
 }
 
 func setOIDCFlowCookie(w http.ResponseWriter, value string, lifetime int) {
@@ -129,7 +153,7 @@ func setOIDCFlowCookie(w http.ResponseWriter, value string, lifetime int) {
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 }
 
-func (s *personalLogin) consume(r *http.Request, state string) (oidcFlow, bool) {
+func (s *personalLogin) consume(r *http.Request, state, redirectURI string) (oidcFlow, bool) {
 	browser, err := r.Cookie(oidcCookie)
 	if err != nil || state == "" || subtle.ConstantTimeCompare([]byte(state), []byte(browser.Value)) != 1 {
 		return oidcFlow{}, false
@@ -137,17 +161,24 @@ func (s *personalLogin) consume(r *http.Request, state string) (oidcFlow, bool) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	flow, found := s.pending[state]
+	if !found || flow.redirectURI != redirectURI {
+		return oidcFlow{}, false
+	}
 	delete(s.pending, state)
-	return flow, found && time.Now().Before(flow.expires)
+	return flow, time.Now().Before(flow.expires)
 }
 
-func (s *personalLogin) complete(w http.ResponseWriter, r *http.Request, store *identityStore) {
+func (s *personalLogin) complete(w http.ResponseWriter, r *http.Request, store *identityStore, public bool) {
+	client, landing := s.client, "/"
+	if public {
+		client.RedirectURL, landing = s.publicRedirect, s.publicPath
+	}
 	query := r.URL.Query()
 	if query.Get("iss") != s.issuer {
 		http.Error(w, "登录响应无效", http.StatusBadRequest)
 		return
 	}
-	flow, ok := s.consume(r, query.Get("state"))
+	flow, ok := s.consume(r, query.Get("state"), client.RedirectURL)
 	if !ok || query.Get("code") == "" {
 		http.Error(w, "登录请求已过期，请重新登录", http.StatusBadRequest)
 		return
@@ -155,7 +186,7 @@ func (s *personalLogin) complete(w http.ResponseWriter, r *http.Request, store *
 	setOIDCFlowCookie(w, "", -1)
 	started := time.Now()
 	ctx := oidc.ClientContext(r.Context(), s.http)
-	tokens, err := s.client.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(flow.verifier))
+	tokens, err := client.Exchange(ctx, query.Get("code"), oauth2.VerifierOption(flow.verifier))
 	if err != nil {
 		http.Error(w, "认证中心暂时无法完成登录", http.StatusUnauthorized)
 		return
@@ -171,7 +202,7 @@ func (s *personalLogin) complete(w http.ResponseWriter, r *http.Request, store *
 		http.Error(w, "此统一账号尚未绑定应用账号", http.StatusForbidden)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, landing, http.StatusSeeOther)
 }
 
 func (s *personalLogin) centralClaims(ctx context.Context, tokens *oauth2.Token, nonce string) (string, []string, time.Time, error) {
